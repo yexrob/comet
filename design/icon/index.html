@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>Comet 图标方案</title>
+<meta name="claude:search" content="Three animated app icon characters for Comet, a phone app for terminals and coding agents. The chosen one has its final icon. Switch them between idle, loading, working, waiting, done and offline. White comet characters on bright blue, with app icon tiles in several sizes and a phone loading screen. Logo concepts, mascot, motion study.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--blue:#0a5cff;--ink:#0b0e14;--paper:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--blue);color:#fff;font:16px/1.6 "Noto Sans SC","PingFang SC",sans-serif;overflow-x:clip}
+section{padding:clamp(24px,4vw,56px) max(5vw,16px)}section>*{max-width:1160px;margin-inline:auto}
+h1{font-weight:900;font-size:clamp(32px,5vw,50px);line-height:1.1;margin-block:0 8px}
+h2{font-weight:900;font-size:clamp(24px,3vw,34px);line-height:1.15;margin-block:0 18px}
+p{margin-block:0 16px}.use p{max-width:42em}
+canvas{display:block;width:100%;aspect-ratio:1}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#who{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-top:10px}
+#who button{padding:0 0 16px;border-radius:32px;transition:background .25s}
+#who button[aria-pressed=true]{background:#fff;color:var(--ink)}
+#who b{display:block;font-size:clamp(17px,2.2vw,22px)}#who small{display:block;font-size:14px;line-height:1.4;padding-inline:8px}
+#how{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding-top:20px}
+#how button{min-height:46px;padding:0 20px;border-radius:23px;background:#0046d1;font-weight:500}
+#how button[aria-pressed=true]{background:var(--ink)}
+.white{background:var(--paper);color:var(--ink)}
+.use{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center}
+.tiles{display:flex;flex-wrap:wrap;gap:22px;align-items:end}.tiles div{text-align:center;font-size:14px}.tiles img{display:block;margin:0 auto 6px;border-radius:22.5%}
+.phone{background:var(--paper);border:9px solid var(--ink);border-radius:46px;width:min(100%,290px);aspect-ratio:9/17;margin-inline:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.turn{position:relative;width:76px;height:76px;animation:turn 1.2s linear infinite}.turn img{position:absolute;inset:0;width:100%}.turn img+img{left:53%;top:30%;width:40%;animation:turn 1.2s linear infinite reverse}@keyframes turn{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.turn,.turn img+img{animation:none}}.phone span{color:#5c5e64}.phone i{font-style:normal;font-weight:500;margin-top:18px;padding:10px 22px;border-radius:24px;background:#e8eaee}
+@media(max-width:640px){.use{grid-template-columns:minmax(0,1fr)}#who{gap:4px}#who small{display:none}}
+</style></head><body>
+<section><h1>选定：提示符彗星</h1><p>点下面的状态看它怎么动。另外两个方案留着对照。</p>
+<div id="who"></div><div id="how"></div></section>
+<section class="white"><div class="use"><div><h2>放到真实的地方</h2><p>脸由提示符 &gt; 和光标 _ 组成，静止时像在眨眼。右边是聊天读取时的样子，和 App 里用的是同一份图。</p><div class="tiles" id="tiles"></div></div>
+<div class="phone"><div class="turn"><img src="comet-turn.svg" alt=""><img src="comet-face.svg" alt=""></div><span>正在读取对话…</span><i>取消，看终端</i></div></div></section>
+<script>
+{
+const WHO=[
+ ['prompt','提示符','脸就是终端的 >_','脸由提示符 > 和光标 _ 组成，静止时像在眨眼。看到它就知道和终端有关，表情也能变得最多。'],
+ ['eye','独眼','一只眼睛，到处看','只有一只大眼睛，盯着正在发生的事。好奇、直接，缩得很小也看得出方向。'],
+ ['spark','光点','没有脸，只有尾迹','一个光点拖着三道尾迹。最安静，最像工具，但看不出情绪。']];
+const HOW=[['idle','待机'],['load','读取中'],['work','工作中'],['wait','等你'],['done','完成'],['lost','断线']];
+// An eye is a line of three points: > _ ^ - x all come from moving them.
+const G={gt:[-7,-12,7,0,-7,12],lt:[7,-12,-7,0,7,12],us:[-11,11,0,11,11,11],up:[-11,6,0,-7,11,6],dash:[-10,0,0,0,10,0],dot:[0,-3,0,0,0,3],low:[-10,3,0,7,10,3]};
+const FACE={idle:['gt','us'],load:['gt','us'],work:['gt','lt'],wait:['gt','gt'],done:['up','up'],lost:['dash','dash']};
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let who='prompt',how='idle';
+const mix=(a,b,k)=>a+(b-a)*k;
+class Comet{
+ constructor(cv,o){Object.assign(this,o);this.cv=cv;this.c=cv.getContext('2d');this.t=(o.at||0);this.x=88;this.y=116;this.vx=this.vy=0;this.r=50;this.q=0;this.gx=this.gy=0;this.e=[...G.gt,...G.us];this.lid=1;this.w=1;
+  this.tail=Array.from({length:22},(_,i)=>[88+i*4,116-i*4])}
+ step(dt){const t=this.t+=dt,s=this.how||how,sin=Math.sin;
+  let X=88,Y=116,R=50,wind=4.7,ang=-.785+sin(t*1.7)*.05,gx=0,gy=0,stiff=150,lid=1;
+  if(s=='idle'){Y+=sin(t*1.9)*3;const g=Math.floor(t/2.3)%4;gx=[0,9,-6,0][g];gy=[0,-5,3,0][g];const b=t%3.7;if(b<.16)lid=.08}
+  if(s=='load'){const a=t*5.2;X=100+Math.cos(a)*38;Y=100+sin(a)*38;R=40;wind=0;stiff=900;gx=-sin(a)*7;gy=Math.cos(a)*7}
+  if(s=='work'){X=84+sin(t*23)*1.6;Y=120+sin(t*11)*2.5;wind=5.1;ang=-.785+sin(t*13)*.11;gx=5;lid=.8}
+  if(s=='wait'){const b=t%1.5;Y=122-(b<.8?Math.abs(sin(b/.4*Math.PI))*24:0);R=50;gx=sin(t*1.2)*2;ang=-.785+sin(t*8)*.12}
+  if(s=='done'){const b=Math.min(1,(t%2.6)/.55);Y=116-sin(b*Math.PI)*26;ang=-.785+sin(t*5)*.1}
+  if(s=='lost'){Y=124;X=92+sin(t*1.1)*2;wind=3.6;ang=.25+sin(t*1.1)*.06;gy=6;R=47}
+  const f=2*Math.sqrt(stiff)*.62;this.vx+=((X-this.x)*stiff-this.vx*f)*dt;this.vy+=((Y-this.y)*stiff-this.vy*f)*dt;this.x+=this.vx*dt;this.y+=this.vy*dt;
+  const k=1-Math.exp(-dt*9),fast=1-Math.exp(-dt*30);this.r=mix(this.r,R,k);this.gx=mix(this.gx,gx,k);this.gy=mix(this.gy,gy,k);this.lid=mix(this.lid,lid,fast);
+  this.q=mix(this.q,s=='load'?0:Math.max(-.16,Math.min(.16,this.vy/900)),fast);
+  const F=FACE[s],to=[...G[F[0]],...G[F[1]]];this.e=this.e.map((v,i)=>mix(v,to[i],k));this.w=mix(this.w,s=='wait'?1.2:1,k);
+  let px=this.x,py=this.y;const n=this.tail.length,lag=1-Math.exp(-dt*(s=='load'?53:40));
+  this.tail.forEach((p,i)=>{const bend=sin(t*3.2-i*.32)*.009*i;p[0]=mix(p[0],px+Math.cos(ang+bend)*wind,lag);p[1]=mix(p[1],py+sin(ang+bend)*wind,lag);px=p[0];py=p[1]})}
+ draw(){const cv=this.cv,d=Math.min(3,devicePixelRatio||1),w=Math.round(cv.clientWidth*d);if(!w)return;if(cv.width!=w)cv.width=cv.height=w;
+  const c=this.c,k=this.who||who,z=w/200,s=this.how||how;let[bg,fg,face]=this.colors();
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,w);
+  if(this.tile){c.save();c.beginPath();c.roundRect(0,0,w,w,w*.225);c.fillStyle=bg;c.fill();c.clip()}
+  c.setTransform(z,0,0,z,0,0);if(this.tile)c.transform(1.02,0,0,1.02,-10,1);
+  c.fillStyle=fg;c.globalAlpha=1;
+  const T=this.tail,n=T.length,disc=(x,y,r)=>{c.beginPath();c.arc(x,y,Math.max(0,r),0,7);c.fill()};
+  if(k=='spark'){const dx=T[4][0]-this.x,dy=T[4][1]-this.y,l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l,R=this.r;
+   c.strokeStyle=fg;c.lineCap=c.lineJoin='round';
+   [[0,1,.2],[-1,.72,.17],[1,.72,.17]].forEach(([o,len,wd],j)=>{const beat=s=='idle'||s=='lost'?1:.8+.2*Math.sin(this.t*9+j*2),m=Math.max(4,Math.round(n*len*beat));c.lineWidth=R*wd*2;c.beginPath();
+    for(let i=0;i<m;i++){const p=T[i],q=o*R*.62*(1-i/n*.35);i?c.lineTo(p[0]+nx*q,p[1]+ny*q):c.moveTo(p[0]+nx*q,p[1]+ny*q)}c.stroke()});
+   c.fillStyle=this.tile||this.gap?bg:bg;disc(this.x,this.y,R*.86);c.fillStyle=fg;disc(this.x,this.y,R*.72)}
+  else{const S=8;for(let j=n*S;j>0;j--){const i=j/S,a=Math.floor(i),f=i-a,p=a?T[a-1]:[this.x,this.y],q=T[Math.min(a,n-1)];disc(mix(p[0],q[0],f),mix(p[1],q[1],f),this.r*(1-i/(n+2.6)))}
+   c.save();c.translate(this.x,this.y);c.scale(1+this.q*.7,1-this.q*.7);disc(0,0,this.r);
+   const u=this.r/50;c.scale(u,u);c.translate(this.gx,this.gy);c.lineCap=c.lineJoin='round';c.strokeStyle=c.fillStyle=face;
+   if(k=='prompt'){c.lineWidth=11*this.w;[[-18,0],[17,6]].forEach(([ox,at])=>{const e=this.e.slice(at,at+6);c.beginPath();c.moveTo(ox+e[0],e[1]*this.lid);c.lineTo(ox+e[2],e[3]*this.lid);c.lineTo(ox+e[4],e[5]*this.lid);c.stroke()})}
+   else{const happy=s=='done',shut=s=='lost';if(happy||shut){c.lineWidth=11;c.beginPath();const b=happy?-22:12;c.moveTo(-22,happy?6:0);c.quadraticCurveTo(0,b,22,happy?6:0);c.stroke()}
+    else{c.save();c.scale(1,this.lid*(s=='work'?.62:1));disc(0,0,s=='wait'?31:27);c.fillStyle=fg;disc(this.gx*.9+5,this.gy*.9-6,s=='wait'?12:9.5);c.restore()}}
+   c.restore()}
+  if(this.tile)c.restore()}
+ colors(){return this.pal?this.pal:this.pick&&who==this.pick?['#fff','#0a5cff','#fff']:['#0a5cff','#fff','#0a5cff']}
+}
+const $=id=>document.getElementById(id),all=[];
+$('who').innerHTML=WHO.map(([k,n,d])=>`<button data-k="${k}"><canvas></canvas><b>${n}</b><small>${d}</small></button>`).join('');
+$('how').innerHTML=HOW.map(([k,n])=>`<button data-k="${k}">${n}</button>`).join('');
+$('who').querySelectorAll('canvas').forEach((cv,i)=>all.push(new Comet(cv,{who:WHO[i][0],pick:WHO[i][0],at:i*.9})));
+const TILES=[['桌面',132],['搜索',80],['设置',58],['通知',38]];
+$('tiles').innerHTML=TILES.map(([n,w])=>`<div><img src="icon.svg" alt="" width="${w}" height="${w}">${n}</div>`).join('');
+const sync=()=>{for(const b of $('who').children)b.setAttribute('aria-pressed',b.dataset.k==who);for(const b of $('how').children)b.setAttribute('aria-pressed',b.dataset.k==how)};
+$('who').onclick=e=>{const b=e.target.closest('button');if(b){who=b.dataset.k;sync();if(still)pose()}};
+$('how').onclick=e=>{const b=e.target.closest('button');if(b){how=b.dataset.k;for(const a of all)if(!a.how)a.t=a.at||0;sync();if(still)pose()}};
+const pose=()=>all.forEach(a=>{for(let i=0;i<90;i++)a.step(1/90);a.draw()});
+sync();
+// Tiles are settled once and then only drawn.
+all.filter(a=>a.still).forEach(a=>{a.t=0;for(let i=0;i<200;i++){a.t=.3;a.step(1/120)}});
+// The others begin in the middle of what they do.
+all.filter(a=>!a.still).forEach(a=>{for(let i=0;i<480;i++)a.step(1/240)});
+let was=0;const run=now=>{const dt=Math.min(.05,(now-was)/1000||.016);was=now;for(const a of all){if(!a.still)for(let i=0,n=Math.ceil(dt*240);i<n;i++)a.step(dt/n);a.draw()}requestAnimationFrame(run)};
+if(still)pose();else requestAnimationFrame(run);
+}
+</script></body></html>

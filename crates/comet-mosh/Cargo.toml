@@ -1,0 +1,19 @@
+[package]
+name = "comet-mosh"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "A client for mosh-server: a terminal over UDP that outlives a change of network."
+
+[dependencies]
+aes = "0.9"
+base64 = "0.22"
+flate2 = "1"
+ghostty-vt = "0.9"
+log.workspace = true
+ocb3 = { version = "0.2", default-features = false, features = ["alloc"] }
+tokio.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["process"] }

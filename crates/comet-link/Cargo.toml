@@ -1,0 +1,24 @@
+[package]
+name = "comet-link"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "The connection between Comet on a phone and Comet on a computer: pairing, one QUIC connection for all, and a screen's picture over it. No UI, no codecs."
+
+[dependencies]
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+quinn-proto = { version = "0.11", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+ring = "0.17"
+base64 = "0.22"
+bytes = "1"
+thiserror = "2"
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+env_logger = "0.11"

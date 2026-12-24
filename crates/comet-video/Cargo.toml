@@ -1,0 +1,17 @@
+[package]
+name = "comet-video"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "Comet's pictures of a screen: taken with ScreenCaptureKit, encoded and decoded by the chip."
+
+[dependencies]
+block2 = "0.6"
+bytes = "1"
+log.workspace = true
+objc2 = "0.6"
+objc2-core-foundation = "0.3"
+objc2-core-media = "0.3"
+objc2-core-video = "0.3"
+objc2-video-toolbox = "0.3"

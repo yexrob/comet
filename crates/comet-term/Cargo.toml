@@ -1,0 +1,23 @@
+[package]
+name = "comet-term"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "Comet's terminal: a libghostty-vt screen drawn with wgpu and CoreText glyphs."
+
+[dependencies]
+ghostty-vt = "0.9.0"
+nsh-core = "0.10.0"
+nsh-gpu = "0.10.0"
+log.workspace = true
+png = "0.18"
+bytemuck = { version = "1", features = ["derive"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-text = "0.3"
+
+[dev-dependencies]
+pollster = "0.4"

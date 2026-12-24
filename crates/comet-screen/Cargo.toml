@@ -1,0 +1,24 @@
+[package]
+name = "comet-screen"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "A computer's screen in Comet: drawn with wgpu, moved with fingers."
+
+[dependencies]
+comet-core = { path = "../comet-core" }
+comet-link = { path = "../comet-link" }
+comet-video = { path = "../comet-video" }
+log.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+objc2 = "0.6"
+objc2-core-foundation = "0.3"
+objc2-core-video = "0.3"
+objc2-metal = "0.3"
+nsh-gpu = "0.10.0"
+bytemuck = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+pollster = "0.4"

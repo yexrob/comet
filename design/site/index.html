@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#E8EAEE">
+<title>Comet 交互原型</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="phone">
+  <div id="status" aria-hidden="true"><b>9:41</b><i class="notch"></i><span></span></div>
+
+  <section class="layer" id="home">
+    <div class="scroll" id="list"></div>
+    <div class="edge bottom"><i></i><i></i><i></i></div>
+    <div id="bar">
+      <button class="glass round" id="gear" aria-label="设置"></button>
+      <div class="glass" id="cap">
+        <button id="find" aria-label="搜索"></button><button id="filter" aria-label="筛选"></button>
+        <label id="field"><span></span><input inputmode="none" autocomplete="off" placeholder="搜索" aria-label="搜索"></label>
+      </div>
+      <button class="glass round" id="eye" aria-label="动态"></button>
+    </div>
+  </section>
+
+  <section class="layer" id="over" hidden></section>
+
+  <section class="layer" id="term" hidden>
+    <div id="pager"><div id="track"></div></div>
+    <div class="edge top"><i></i><i></i><i></i></div>
+    <header class="float">
+      <button class="glass round back" aria-label="返回"></button>
+      <button id="title" aria-label="切换标签"><span class="icons"></span><span class="names"><span class="reel"></span><small></small></span></button>
+      <div class="glass acts"><button class="mode"></button><button class="more" aria-label="更多"></button></div>
+    </header>
+    <div id="map" class="glass" aria-hidden="true"></div>
+    <div id="ask" class="glass"></div>
+    <div id="pill"><div class="glass panes"><i class="blob"></i></div><button class="glass plus" aria-label="新建分屏"></button></div>
+    <div id="keys"></div>
+    <div id="lost"><div class="glass"></div></div>
+  </section>
+
+  <section class="layer" id="desk" hidden></section>
+
+  <div id="dim"></div>
+  <section id="sheet" hidden></section>
+  <section id="card" hidden></section>
+  <section id="art" hidden></section>
+  <div id="kb" aria-hidden="true"></div>
+  <div id="notice" class="glass"></div>
+  <div id="veil"></div>
+  <div id="menu" class="glass" role="menu" hidden></div>
+</main>
+<aside>
+  <h1>Comet</h1>
+  <p>iPhone 交互原型。直接用鼠标拖、点、长按；手机上打开更准。</p>
+  <nav id="tour"></nav>
+</aside>
+<svg id="lenses" width="0" height="0" aria-hidden="true"></svg>
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script src="chat.js"></script>
+<script>start()</script>
+</body>
+</html>

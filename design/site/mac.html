@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Comet 电脑端原型</title>
+<link rel="stylesheet" href="style.css">
+<style>
+body{display:block;overflow:auto;gap:0;background:none;height:auto;min-height:100%}html{overflow:auto}
+.wall{position:fixed;inset:0;z-index:-1;background:radial-gradient(110% 80% at 80% 110%,#ffb98a,transparent 55%),radial-gradient(80% 90% at 10% 110%,#6a4a9c,transparent 60%),linear-gradient(170deg,#2f62a8,#7a74c0 55%,#cf8aa4)}
+.bar{height:30px;background:rgba(255,255,255,.24);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);display:flex;align-items:center;justify-content:flex-end;gap:18px;padding:0 18px;color:#fff;font-size:13px;font-weight:500}.bar button{height:24px;padding:0 9px;border-radius:7px;display:grid;place-items:center;position:relative}.bar button.on{background:rgba(255,255,255,.3)}.bar svg{width:17px;height:17px}.bar u{position:absolute;right:4px;top:3px;width:6px;height:6px;border-radius:50%;background:#33c058;opacity:0;transition:.3s}.bar .live u{opacity:1}
+#pop{--b:26px;--g1:rgba(255,255,255,.82);--g2:rgba(246,247,252,.72);position:absolute;right:96px;top:38px;width:324px;border-radius:26px;overflow:hidden;color:var(--ink);transform-origin:82% 0;transition:height .5s var(--firm),opacity .16s,scale .4s var(--soft)}
+#pop.shut{opacity:0;scale:.86;pointer-events:none}
+.dark #pop{--g1:rgba(52,54,62,.84);--g2:rgba(36,38,45,.8)}
+.st{padding:18px 18px 16px}.st h2{font-size:15px;font-weight:650}.st p{font-size:13px;color:var(--ink2);line-height:1.5;margin-top:3px}
+.top{display:flex;align-items:center;gap:11px}.top .mk{width:34px;height:34px;border-radius:10px;background:linear-gradient(#3d86ff,#0a5cff);color:#fff;display:grid;place-items:center}.top .mk svg{width:21px;height:21px}.top>div:not(.mk){flex:1}.top .mk{flex:none}
+.ln{display:flex;align-items:center;gap:11px;width:100%;min-height:46px;padding:9px 0;line-height:1.35;text-align:left;font-size:13.5px;border-top:1px solid rgba(120,124,140,.2)}.ln:first-child{border:0}.ln small{display:block;color:var(--ink2);font-size:12px}.ln span{flex:1}.ln svg{width:18px;height:18px;color:var(--ink2)}.ln em{font-style:normal;color:var(--ink2)}
+.list{margin-top:13px;background:rgba(255,255,255,.55);border-radius:16px;padding:0 13px}.dark .list{background:rgba(255,255,255,.08)}
+.go{height:28px;padding:0 13px;border-radius:14px;background:var(--blue);color:#fff;font-size:13px;font-weight:500;transition:scale .4s var(--soft)}.go:active{scale:1.06}.go.soft{background:rgba(120,124,140,.18);color:var(--ink)}.ok{color:#23a04a!important}
+.code{width:190px;margin:16px auto 12px;padding:15px;background:#fff;color:#111;border-radius:24px}.code svg{width:100%;height:auto;display:block}
+.mini{width:46px;height:20px;border-radius:10px;background:rgba(120,124,140,.3);position:relative;transition:.25s}.mini::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:16px;border-radius:8px;background:#fff;transition:.4s var(--soft)}.mini.on{background:#33c058}.mini.on::after{transform:translateX(15px)}
+.tip{position:absolute;left:clamp(24px,7vw,110px);top:120px;max-width:340px;color:#fff}.tip h1{font-size:34px;letter-spacing:-.02em}.tip p{line-height:1.65;font-size:15px;margin:10px 0 18px;opacity:.95}.tip nav{display:grid;gap:4px;margin-left:-12px}.tip nav button,.tip a{color:#fff;text-align:left;padding:8px 12px;border-radius:11px;font-size:15px;text-decoration:none}.tip nav button.on{background:rgba(255,255,255,.24)}
+@media(max-width:760px){.tip{position:static;padding:440px 24px 60px;max-width:none}#pop{right:50%;margin-right:-162px}.bar{gap:10px}}
+</style></head><body>
+<div class="wall"></div><div class="bar"><button id="mb" class="on" aria-label="Comet"></button><span>12月22日 周二 9:41</span></div>
+<div id="pop" class="glass"></div>
+<div class="tip"><h1>Comet 电脑端</h1><p>只住在菜单栏里，没有主窗口。装好后做三件事：登录 Tailscale，给两个系统权限，用手机扫码。</p><nav id="nav"></nav><a href="./" style="display:inline-block;margin:14px 0 0 -12px">‹ 回到手机端</a></div>
+<script src="data.js"></script><script>
+const $=s=>document.querySelector(s),pop=$('#pop');const curve=(z,t)=>{const p=[],w=t*2*Math.PI,d=w*Math.sqrt(1-z*z);for(let i=0;i<=32;i++){const x=i/32;p.push((1-Math.exp(-z*w*x)*(Math.cos(d*x)+z*w/d*Math.sin(d*x))).toFixed(4))}p[32]=1;return`linear(${p})`};
+document.documentElement.style.setProperty('--soft',curve(.62,1.5));document.documentElement.style.setProperty('--firm',curve(.9,1.3));
+const comet='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8.5" cy="15.500" r="4" fill="currentColor" stroke="none"/><path d="M12.500 11.500 20 4M13.800 15.500l4.200-4.200M8.500 10.200l4.200-4.200"/></svg>'.replace(/(\.\d)00/g,'$1');$('#mb').innerHTML=comet+'<u></u>';
+const done=new Set();let name='setup',share=true;
+const head=(t,p,x='')=>`<div class="top"><div class="mk">${comet}</div><div><h2>${t}</h2><p>${p}</p></div>${x}</div>`;
+const step=(id,icon,t,p,b)=>`<div class="ln">${svg(icon,1.7)}<span>${t}<small>${p}</small></span>${done.has(id)?`<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="m4.500 12.500 5 5 10-11"/></svg>`.replace(/(\.\d)00/g,'$1'):`<button class="go" data-do="${id}">${b}</button>`}</div>`;
+const views={
+setup:()=>`${head('设置这台电脑','还差 '+(3-done.size)+' 步')}<div class="list">${step('ts','globe','登录 Tailscale','在浏览器里完成','登录')}${step('cap','desktop','屏幕录制','让手机看到画面','允许')}${step('acc','cursor','辅助功能','让手机控制鼠标和键盘','允许')}</div>`,
+pair:()=>`${head('用手机扫码','打开手机上的 Comet，点“扫码配对”')}<div class="code">${qr()}</div><p style="text-align:center">二维码 5 分钟内有效，只能用一次</p>`,
+on:()=>`${head(share?'已准备好':'已暂停',share?'一台手机已配对':'手机暂时连不上这台电脑',`<button class="mini ${share?'on':''}" data-share aria-label="允许远程控制"></button>`)}<div class="list"><div class="ln">${svg('keyboard',1.7)}<span>我的 iPhone<small>上次连接：刚刚</small></span><em>直连</em></div><button class="ln" data-to="pair">${svg('plusc',1.7)}<span>配对另一台手机</span></button></div><div class="list"><div class="ln"><span>登录时自动打开</span><button class="mini on" data-t aria-label="登录时自动打开"></button></div><div class="ln"><span>连接时防止睡眠</span><button class="mini on" data-t aria-label="连接时防止睡眠"></button></div></div>`,
+live:()=>`${head('正在被控制','我的 iPhone · 直连 8 ms')}<div class="list"><div class="ln"><span>画面</span><em>1170 × 2532 · 60 帧</em></div><div class="ln"><span>流量</span><em>6.2 Mbps</em></div></div><div style="display:flex;gap:8px;margin-top:13px"><button class="go soft" style="flex:1;height:34px;border-radius:17px" data-to="on">断开</button></div>`};
+function show(v){name=v;const from=pop.offsetHeight;pop.innerHTML=`<div class="st">${views[v]()}</div>`;const st=pop.firstChild,h=st.offsetHeight;pop.style.height=from+'px';pop.offsetHeight;pop.style.height=h+'px';st.animate([{opacity:0,filter:'blur(5px)'},{opacity:1,filter:'blur(0)'}],240);$('#mb').classList.toggle('live',v==='live');nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
+const nav=$('#nav');nav.innerHTML=[['setup','第一次打开'],['pair','扫码配对'],['on','平时'],['live','正在被控制']].map(([v,n])=>`<button data-v="${v}">${n}</button>`).join('');
+nav.onclick=e=>{const v=e.target.dataset.v;if(!v)return;if(v==='setup')done.clear();pop.classList.remove('shut');show(v)};
+$('#mb').onclick=e=>{pop.classList.toggle('shut');$('#mb').classList.toggle('on',!pop.classList.contains('shut'))};
+pop.onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.do){done.add(d.do);show('setup');if(done.size===3)setTimeout(()=>name==='setup'&&show('pair'),700)}if(d.to)show(d.to);if('t'in d)b.classList.toggle('on');if('share'in d){share=!share;b.classList.toggle('on',share);const t=pop.querySelector('h2');t.textContent=share?'已准备好':'已暂停';pop.querySelector('p').textContent=share?'一台手机已配对':'手机暂时连不上这台电脑'}};
+if(matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.classList.add('dark');show('setup');
+</script></body></html>

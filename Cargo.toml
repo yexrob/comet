@@ -1,0 +1,68 @@
+[package]
+name = "nsh-app-comet"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace]
+members = ["crates/*", "mac"]
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+
+[features]
+default = ["app"]
+# The app of its own. The Mac's menu bar app takes only what is inside.
+app = []
+
+[dependencies]
+comet-core = { path = "crates/comet-core" }
+comet-link = { path = "crates/comet-link" }
+comet-term = { path = "crates/comet-term" }
+comet-screen = { path = "crates/comet-screen" }
+nsh-core = "=0.10.0"
+nsh-base = "=0.10.0"
+nsh-gpu = "=0.10.0"
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+env_logger = "0.11"
+tokio.workspace = true
+base64 = "0.22"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+security-framework = "3"
+objc2 = "0.6"
+objc2-core-foundation = "0.3"
+objc2-foundation = "0.3"
+objc2-image-io = "0.3"
+objc2-local-authentication = "0.3"
+block2 = "0.6"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+nsh-platform-ios = "=0.10.0"
+objc2-av-foundation = "0.3"
+objc2-ui-kit = "0.3"
+objc2-quartz-core = "0.3"
+dispatch2 = "0.3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "=0.10.0", default-features = false, features = ["svg"] }
+
+# Third-party code is optimized in development too: the terminal, the crypto
+# and the pixel decoders are unusably slow without it.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"

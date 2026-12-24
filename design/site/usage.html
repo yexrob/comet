@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Comet 用量设计稿</title>
+<style>
+:root{color-scheme:light;--desk:#d6d9df;--page:#fcfcfd;--ink:#1b1b1e;--ink2:#5c5e64;--line:#e0e2e7;--well:#f1f2f5;--fill:#e6e7eb;--mine:#dde7fd;--blue:#0a5cff;
+--glass:rgba(236,237,240,.72);--card:rgba(247,248,250,.86);--rim:rgba(255,255,255,.9);--out:rgba(20,24,40,.14);--drop:rgba(20,26,50,.16);--track:rgba(27,27,30,.13);--warn:#a34b00;--bad:#c4321f;--stop:#1b1b1e;--knock:#fff}
+.dark{color-scheme:dark;--desk:#17181b;--page:#0b0e14;--ink:#f5f5f7;--ink2:#a0a0a7;--line:#303034;--well:#181b22;--fill:#39393d;--mine:#16305c;--blue:#5b9bff;
+--glass:rgba(58,60,67,.66);--card:rgba(40,41,46,.88);--rim:rgba(255,255,255,.2);--out:rgba(0,0,0,.5);--drop:rgba(0,0,0,.5);--track:rgba(245,245,247,.17);--warn:#ffab57;--bad:#ff7a6b;--stop:#f5f5f7;--knock:#1b1b1e}
+*{box-sizing:border-box;margin:0;min-width:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--desk);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:40px 72px;padding:36px 20px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+svg{display:block;flex:none;width:21px;height:21px}[hidden]{display:none!important}
+#phone{position:relative;width:390px;height:844px;flex:none;border-radius:50px;overflow:hidden;background:var(--page);isolation:isolate;box-shadow:0 0 0 2px #5b5d63,0 0 0 11px #0c0c0e,0 0 0 12.5px #55575d,0 40px 90px rgba(10,14,30,.32)}
+#status{position:absolute;inset:0 0 auto;height:47px;z-index:9;display:flex;justify-content:space-between;align-items:center;padding:8px 30px 0 40px;font-weight:600;pointer-events:none}
+#status::before{content:"";position:absolute;left:50%;top:0;width:162px;height:32px;margin-left:-81px;background:#0c0c0e;border-radius:0 0 20px 20px}
+#status i{width:25px;height:12px;border:1.3px solid;border-radius:4px;padding:1.5px}#status i::after{content:"";display:block;width:70%;height:100%;border-radius:1.5px;background:currentColor}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.8);backdrop-filter:blur(18px) saturate(1.8);box-shadow:inset 0 0 0 .7px var(--rim),0 0 0 .5px var(--out),0 6px 20px var(--drop)}
+#top{position:absolute;inset:0 0 auto;z-index:5;padding:47px 16px 0}
+#top::before{content:"";position:absolute;inset:0 0 -22px;background:linear-gradient(var(--page) 72%,transparent);z-index:-1}
+.bar{height:48px;display:flex;align-items:center;gap:12px}
+.bar>button.glass{width:45px;height:45px;border-radius:50%;display:grid;place-items:center;flex:none}
+.who{flex:1;display:flex;align-items:center;gap:10px}
+.mark{width:32px;height:32px;border-radius:8px;flex:none;display:grid;place-items:center;color:#fff;background:linear-gradient(#e9764f,#d9562f)}.mark svg{width:19px;height:19px}
+.codex .mark{background:linear-gradient(#3b3d44,#17181b)}
+.who b,.who small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.who b{font-weight:600;line-height:1.25}.who small{font-size:13px;color:var(--ink2)}
+.acts{display:flex;height:45px;border-radius:23px;flex:none}.acts button{width:45px;height:45px;display:grid;place-items:center;border-radius:50%}
+.acts button:active,.bar>button:active{background-color:var(--track)}
+.ring{width:26px;height:26px;transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:3;stroke-linecap:round}.ring .t{stroke:var(--track)}
+.ring .v{stroke:currentColor;transition:stroke-dasharray .7s cubic-bezier(.2,.8,.2,1)}
+.warn{color:var(--warn)}.bad{color:var(--bad)}
+#strip{display:flex;width:100%;height:44px;margin-top:8px;border-radius:22px;text-align:left}
+#strip>span{flex:1;padding:6px 14px 0;font-size:13px;line-height:1.3;color:var(--ink2);white-space:nowrap}#strip>span+span{border-left:1px solid var(--track)}
+#strip u{text-decoration:none}#strip u+u{float:right}
+#strip b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}#strip .warn b{color:var(--warn)}#strip .bad b{color:var(--bad)}#strip .meter{height:4px;margin-top:5px}
+#shade{display:block;width:100%;height:100%;position:absolute;inset:0;z-index:6;background:rgba(0,0,0,.1);opacity:0;pointer-events:none;transition:opacity .25s}
+#card{position:absolute;z-index:7;top:48px;right:16px;width:min(301px,100% - 89px);border-radius:30px;padding:16px 20px 18px;background:var(--card);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);transform-origin:calc(100% - 67px) 22px;transform:scale(.3,.14);opacity:0;visibility:hidden;transition:transform .26s cubic-bezier(.4,0,.6,1),opacity .18s .05s,visibility 0s .26s}
+.b #card{top:103px;right:16px;width:calc(100% - 32px);transform-origin:50% 22px;transform:scale(1,.2)}
+.open #card{transform:none;opacity:1;visibility:visible;transition:transform .5s cubic-bezier(.2,1.25,.35,1),opacity .16s,visibility 0s}
+.open #shade{opacity:1;pointer-events:auto}
+.open.a .acts,.open.a .who,.open.b #strip{opacity:0;transition:opacity .15s}
+#card header{display:flex;align-items:center;height:32px;margin-right:-10px}#card h2{flex:1;font-size:17px;font-weight:600}
+#card header button{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:var(--ink2)}#card header svg{width:18px;height:18px}
+.row{margin-top:16px}.row+.row{margin-top:20px}
+.row p{display:flex;align-items:baseline;justify-content:space-between}.row p+.meter{margin:7px 0 8px}
+.key{width:18px;height:18px;transform:rotate(-90deg);margin-right:7px;align-self:center}.key circle{fill:none;stroke-width:3.6;stroke:var(--track)}.key .on{stroke:currentColor}
+.row .n{flex:1;font-size:16px;font-weight:500}.row .p{font-size:15px;color:var(--ink2)}.row .p b{font-size:28px;line-height:1;font-weight:600;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums;margin-right:1px}
+.row.warn .p b{color:var(--warn)}.row.bad .p b{color:var(--bad)}
+.row .r{font-size:14px;color:var(--ink2);font-variant-numeric:tabular-nums}.row .r span:first-child{color:var(--ink)}
+.meter{display:block;height:8px;border-radius:9px;background:var(--track);overflow:hidden}.meter i{display:block;height:100%;border-radius:9px;background:var(--blue);transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.warn .meter i{background:var(--warn)}.bad .meter i{background:var(--bad)}
+.none{padding:14px 0 4px;color:var(--ink2);font-size:15px}.none b{display:block;color:var(--ink);font-weight:600;margin-bottom:3px}
+.again{color:var(--ink);margin-top:14px;height:44px;width:100%;border-radius:22px;background:var(--track);font-weight:500}
+.spin svg{animation:s .7s linear infinite}@keyframes s{to{transform:rotate(1turn)}}
+#talk{position:absolute;inset:0;padding:112px 18px 150px;overflow:hidden;display:flex;flex-direction:column;gap:18px;justify-content:flex-end}
+.did{background:var(--well);border-radius:18px;padding:14px 16px;font-size:15px}.did code{display:block;color:var(--ink2)}code{font:14px/1.5 ui-monospace,"SF Mono",Menlo,monospace}
+#talk a{color:var(--blue)}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid var(--line);padding:8px 12px;text-align:left;font-weight:400}th{background:var(--well);color:var(--ink2)}
+.me{align-self:flex-end;background:var(--mine);border-radius:22px;padding:11px 16px;max-width:86%}
+#term{position:absolute;inset:0;padding:116px 16px;white-space:pre-wrap;font:13px/1.55 ui-monospace,"SF Mono",Menlo,monospace}
+.b #term{padding-top:170px}
+#foot{position:absolute;inset:auto 12px 30px;z-index:4;display:flex;gap:8px;align-items:center}
+#foot::before{content:"";position:absolute;inset:-24px -12px -30px;background:linear-gradient(transparent,var(--page) 40%);z-index:-1}
+#foot i{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;flex:none}#foot p{flex:1;height:46px;border-radius:23px;padding:0 5px 0 18px;display:flex;align-items:center;justify-content:space-between;color:var(--ink2)}
+#foot p i{width:36px;height:36px;background:var(--stop);color:var(--knock)}#foot p i::after{content:"";width:11px;height:11px;border-radius:3px;background:currentColor}
+aside{width:300px}aside h1{font-size:30px;line-height:1.15;letter-spacing:-.02em}aside>p{color:var(--ink2);font-size:15px;margin-top:8px}
+fieldset{border:0;padding:0;margin-top:20px}legend{font-size:14px;color:var(--ink2);margin-bottom:6px;padding:0}
+.seg{display:flex;background:var(--track);border-radius:13px;padding:3px}.seg button{flex:1;min-height:40px;border-radius:10px;font-size:14px;white-space:nowrap}.seg [aria-pressed=true]{background:var(--page);font-weight:600;box-shadow:0 1px 4px var(--drop)}
+@media(max-width:440px){body{padding:0 0 32px}#phone{width:100%;border-radius:0;box-shadow:none}#card{max-width:calc(100% - 32px)}aside{width:calc(100% - 32px)}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}
+</style></head>
+<body>
+<main id="phone" class="a">
+ <div id="status"><span>14:26</span><i></i></div>
+ <div id="talk">
+  <p class="me">给结账页加上 Apple Pay，银行卡表单保留作为后备，两条路径都写测试。</p>
+  <p>我会在银行卡表单上方加一个 Apple Pay 按钮，只在设备支持付款时显示。</p>
+  <div class="did">运行：运行结账测试<code>pnpm vitest run checkout</code><code>✓ 12 passed (1.38s)</code></div>
+  <p>支持的设备会显示 Apple Pay，其他设备仍走银行卡表单。测试报告是 <a>checkout-report.html</a></p>
+  <table><tr><th>路径<th>用例<th>结果<tr><td>Apple Pay<td>7<td>通过<tr><td>银行卡<td>5<td>通过</table>
+  <p class="me">按钮再高一点，圆角和页面统一。</p>
+  <div>运行：再跑一遍测试<br><code style="color:var(--ink2)">pnpm vitest run checkout</code></div>
+ </div>
+ <div id="term" hidden>~/storefront
+
+> 按钮再高一点，圆角和页面统一。
+
+● Bash(pnpm vitest run checkout)
+  └ 运行中…
+
+> ▌</div>
+ <div id="top">
+  <div class="bar">
+   <button class="glass" aria-label="返回"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg></button>
+   <div class="who"><span class="mark" id="mark"></span><div><b>给结账页加上 Apple Pay</b><small>storefront <svg style="display:inline;width:11px;height:11px;vertical-align:-1px" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></small></div></div>
+   <div class="acts glass">
+    <button id="ring" aria-expanded="false" aria-controls="card"></button>
+    <button id="view" aria-label="看终端"></button>
+    <button aria-label="更多"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></g></svg></button>
+   </div>
+  </div>
+  <button id="strip" class="glass" aria-expanded="false" aria-controls="card"></button>
+ </div>
+ <div id="foot"><i class="glass"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5v15M4.5 12h15"/></svg></i><p class="glass"><span id="to"></span><i></i></p></div>
+ <button id="shade" aria-label="收起用量" tabindex="-1"></button>
+ <section id="card" class="glass" role="dialog" aria-modal="true" aria-label="用量" tabindex="-1" style="outline:0"></section>
+</main>
+<aside>
+ <h1>用量</h1>
+ <p>点右上角的圆环打开，点空白处收起。外圈是 5 小时，内圈是 7 天。数字都是示例。</p>
+ <div id="ctl"></div>
+</aside>
+<script>{
+const I={claude:`<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.60 12.00L20.60 12.00M13.39 12.80L18.41 15.70M12.80 13.39L16.30 19.45M12.00 13.60L12.00 19.40M11.20 13.39L7.70 19.45M10.61 12.80L5.59 15.70M10.40 12.00L3.40 12.00M10.61 11.20L5.59 8.30M11.20 10.61L7.70 4.55M12.00 10.40L12.00 4.60M12.80 10.61L16.30 4.55M13.39 11.20L18.41 8.30" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg>`,codex:`<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate(0 12 12)" d="M8.1 9.8 14 6.4a3.7 3.7 0 0 1 5.3 4.3"/><path transform="rotate(60 12 12)" d="M8.1 9.8 14 6.4a3.7 3.7 0 0 1 5.3 4.3"/><path transform="rotate(120 12 12)" d="M8.1 9.8 14 6.4a3.7 3.7 0 0 1 5.3 4.3"/><path transform="rotate(180 12 12)" d="M8.1 9.8 14 6.4a3.7 3.7 0 0 1 5.3 4.3"/><path transform="rotate(240 12 12)" d="M8.1 9.8 14 6.4a3.7 3.7 0 0 1 5.3 4.3"/><path transform="rotate(300 12 12)" d="M8.1 9.8 14 6.4a3.7 3.7 0 0 1 5.3 4.3"/></g></svg>`,term:`<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m5 7 5.5 5L5 17M12.5 17.5h7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`,chat:`<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.3c5 0 8.7 3.1 8.7 7.2s-3.7 7.2-8.7 7.2c-1 0-2-.1-2.9-.4L4.5 20.2l1.1-3.7c-1.5-1.3-2.3-3-2.3-5 0-4.1 3.7-7.2 8.7-7.2z"/><path d="M8.3 11.6h.01M12 11.6h.01M15.7 11.6h.01" stroke-width="2.2"/></svg>`,again:`<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.5-5.6M17.3 2.6v4.2H13"/></svg>`};
+const $=s=>document.querySelector(s),phone=$('#phone'),card=$('#card');
+const now=new Date(2026,11,23,14,26),five=new Date(2026,11,23,16,40),week=new Date(2026,11,25,9,0);
+const S={way:'a',use:'ok',agent:'claude',look:'light'};let term=false,wait=0;
+const uses={ok:[42,63],near:[86,71],out:[100,74],none:null};
+const names={claude:'Claude Code',codex:'Codex'};
+const two=n=>String(n).padStart(2,'0'),clock=d=>d.getHours()+':'+two(d.getMinutes());
+const left=d=>{const m=Math.round((d-now)/6e4),h=m/60|0;return h>=24?`${h/24|0} 天 ${h%24} 小时`:h?`${h} 小时 ${m%60} 分`:`${m} 分`};
+const when=d=>d.toDateString()==now.toDateString()?`今天 ${clock(d)}`:`${'周日 周一 周二 周三 周四 周五 周六'.split(' ')[d.getDay()]} ${clock(d)}`;
+const tone=n=>n>=100?'bad':n>=80?'warn':'';
+const list=()=>uses[S.use]&&[['5 小时',uses[S.use][0],five],['7 天',uses[S.use][1],week]];
+const arc=(r,n)=>{const c=2*Math.PI*r;return `<circle class="t" cx="13" cy="13" r="${r}"/>`+(n==null?'':`<circle class="v ${tone(n)}" cx="13" cy="13" r="${r}" stroke-dasharray="${c*n/100} ${c}"/>`)};
+const MISS='<g transform="rotate(90 13 13)" style="color:var(--ink2)" stroke="currentColor" fill="none" stroke-linecap="round"><circle cx="13" cy="13" r="10" style="stroke-width:2" stroke-dasharray="3.2 4.65"/><path d="M13 8.4v5.4M13 17.4v.1" stroke-width="2.3"/></g>';
+const key=i=>`<svg class="key" viewBox="0 0 26 26" aria-hidden="true"><circle class="${i?'':'on'}" cx="13" cy="13" r="11"/><circle class="${i?'on':''}" cx="13" cy="13" r="5.4"/></svg>`;
+const meter=n=>`<span class="meter"><i style="width:${n}%"></i></span>`;
+function draw(){
+ const l=list();
+ document.body.classList.toggle('dark',S.look=='dark');
+ phone.classList.toggle('a',S.way=='a');phone.classList.toggle('b',S.way=='b');phone.classList.toggle('codex',S.agent=='codex');
+ $('#mark').innerHTML=I[S.agent];$('#to').textContent='发给 '+names[S.agent];
+ $('#ring').hidden=S.way!='a';$('#strip').hidden=S.way!='b';
+ const say=l?l.map(([n,p,d])=>`${n}已用 ${p}%，${when(d)} 重置`).join('；'):'没读到';
+ $('#ring').innerHTML=`<svg class="ring" viewBox="0 0 26 26" aria-hidden="true">${l?arc(11,l[0][1])+arc(6.2,l[1][1]):MISS}</svg>`;
+ $('#ring').setAttribute('aria-label','用量，'+say);$('#strip').setAttribute('aria-label','用量，'+say);
+ $('#strip').innerHTML=l?l.map(([n,p,d])=>`<span class="${tone(p)}"><u>${n} <b>${p}%</b></u><u>${when(d).replace('今天 ','')}</u>${meter(p)}</span>`).join(''):'<span style="padding-top:13px">没读到用量，点开重试</span>';
+ card.innerHTML=`<header><h2>${names[S.agent]} 用量</h2>${l?`<button id="again" aria-label="刷新用量">${I.again}</button>`:''}</header>`+(l?l.map(([n,p,d],i)=>
+  `<div class="row ${tone(p)}"><p>${S.way=='a'?key(i):''}<span class="n">${n}</span><span class="p">已用 <b>${p}</b>%</span></p>${meter(p)}<p class="r"><span>${left(d)}后重置</span><span>${when(d)}</span></p></div>`).join('')
+  :`<div class="none"><b>没读到用量</b>${names[S.agent]} 这次没有返回数据，不影响对话。<button class="again" id="again">重试</button></div>`);
+ $('#again').onclick=e=>{const b=e.currentTarget;if(!l){b.textContent='正在读取…';wait=setTimeout(()=>{S.use='ok';ctl();draw();card.focus()},700);return}b.classList.add('spin');setTimeout(()=>b.classList.remove('spin'),700)};
+ $('#view').innerHTML=term?I.chat:I.term;$('#view').setAttribute('aria-label',term?'看聊天':'看终端');$('#talk').hidden=term;$('#term').hidden=!term;$('#foot').hidden=term;
+}
+function open(on){const was=phone.classList.contains('open');phone.classList.toggle('open',on);for(const q of ['#top','#talk','#term','#foot'])$(q).inert=on;
+ if(on)card.focus({preventScroll:true});else if(was)$(S.way=='a'?'#ring':'#strip').focus({preventScroll:true});
+ for(const b of ['#ring','#strip'])$(b).setAttribute('aria-expanded',on);
+ if(on)for(const i of card.querySelectorAll('.meter i')){const w=i.style.width;i.style.transition='none';i.style.width=0;i.offsetWidth;i.style.transition='';i.style.width=w}}
+const sets=[['way','入口',[['a','A 圆环按钮'],['b','B 一直显示']]],['use','用量',[['ok','充足'],['near','快用完'],['out','已用完'],['none','没读到']]],['agent','Agent',[['claude','Claude Code'],['codex','Codex']]],['look','外观',[['light','浅色'],['dark','深色']]]];
+function ctl(){$('#ctl').innerHTML=sets.map(([k,n,o])=>`<fieldset><legend>${n}</legend><div class="seg">${o.map(([v,t])=>`<button data-k="${k}" data-v="${v}" aria-pressed="${S[k]==v}">${t}</button>`).join('')}</div></fieldset>`).join('')}
+$('#ctl').onclick=e=>{const b=e.target.closest('button');if(!b)return;clearTimeout(wait);S[b.dataset.k]=b.dataset.v;ctl();draw()};
+$('#ring').onclick=$('#strip').onclick=()=>open(true);$('#shade').onclick=()=>open(false);
+$('#view').onclick=()=>{term=!term;draw()};addEventListener('keydown',e=>{if(e.key=='Escape')open(false)});
+for(const [k,v] of new URLSearchParams(location.search))if(k in S)S[k]=v;
+if(/still/.test(location.hash))document.head.insertAdjacentHTML('beforeend','<style>*{transition:none!important}</style>');
+ctl();draw();if(/open/.test(location.hash))open(true);
+}</script></body></html>

@@ -1,0 +1,98 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Comet · 思考等级特效</title>
+<style>
+:root{--bg:#e9eaee;--card:#f5f5f7;--ink:#1b1b1e;--ink2:#5c5e64;--trk:#e2e2e5;--dot:#7c7c82;--blue:#004fe0;--most:#6a3be4;--round:#fff}
+.dark{--bg:#0b0c10;--card:#1f2025;--ink:#f5f5f7;--ink2:#a0a0a7;--trk:#3a3a3d;--dot:#9a9aa0;--blue:#7db0ff;--most:#a98dff;--round:#46464b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"PingFang SC",sans-serif;min-height:100vh;transition:background .2s}
+main{max-width:1180px;margin:0 auto;padding:28px 20px 48px}h1{font-size:22px;margin:0}header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}header p{margin:0;color:var(--ink2);flex:1;min-width:260px}
+button{font:inherit;color:var(--ink);background:var(--card);border:0;border-radius:18px;height:36px;padding:0 16px;cursor:pointer}
+.all{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:22px}
+h2{font-size:16px;margin:0 0 2px 6px}.why{color:var(--ink2);margin:0 0 10px 6px;font-size:13.5px;min-height:42px}
+.panel{background:var(--card);border-radius:28px;padding:12px 18px 18px;box-shadow:0 2px 14px #0001}
+.head{text-align:center;height:52px}.lv{font-size:15px;color:var(--ink2)}.lv b{font-size:17px;font-weight:600;color:var(--blue);margin-left:5px}.lv b.most{color:var(--most)}.md{font-size:13.5px;color:var(--ink2)}
+.row{position:relative;height:44px;margin:20px 0 14px;touch-action:none;cursor:pointer;user-select:none;outline:0}.row:focus-visible .knob{outline:2px solid var(--blue)}
+.trk{position:absolute;left:0;top:5px;height:34px;border-radius:17px;background:var(--trk);transition:right .3s cubic-bezier(.2,.9,.3,1)}
+canvas{position:absolute;left:-28px;top:-28px;pointer-events:none}
+.dot{position:absolute;top:19.5px;width:5px;height:5px;margin-left:-2.5px;border-radius:3px;transition:opacity .2s}
+.end{position:absolute;right:0;top:3px;width:38px;height:38px;border-radius:19px;background:var(--round);box-shadow:0 1px 3px #0003;display:grid;place-items:center;color:var(--ink2);transition:opacity .2s}
+.knob{position:absolute;top:0;width:44px;height:44px;margin-left:-22px;border-radius:22px;background:#fff;box-shadow:0 1px 5px #0004;display:grid;place-items:center;color:#7a4df0;transition:left .3s cubic-bezier(.2,.9,.3,1)}
+</style><main><header><h1>思考等级特效</h1><p>都不是从下往上烧。拖动圆钮，看它从低到最高怎么变强；到最高才冲出轨道。</p><button id="go">自动演示</button><button id="mode">深色</button></header><div class="all"></div></main>
+<script>
+const Q=new URLSearchParams(location.search);
+const KINDS=[["A 彗尾","圆钮是彗星头，后面拖着燃烧的尾迹，横着往左流。等级越高，尾迹越长、越烫、越快；最高时火舌向后甩出轨道。"],["B 星云","最像你录屏里的那种：深色星云慢慢流动，星点漂过。等级越高，星云越浓、星点越多；最高时雾气漫出轨道。"],["C 熔光","像熔化的金属在里面翻动，没有方向。等级越高，光纹越亮、翻得越快；最高时溅出轨道。"]];
+const W=["低","中","高","超高","最高"],N=["",""," "," · 更费用量"," · 用量最多"];
+const FS=`precision highp float;uniform vec2 R;uniform float S,T,H,E,L,F;uniform int K;
+float h(vec2 p){vec2 q=fract(p*vec2(.1031,.1030));q+=dot(q,q.yx+33.33);return fract((q.x+q.y)*q.x);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),u.x),u.y);}
+float c(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return s/.9375;}
+vec3 ramp(float v,float l){
+ vec3 b=mix(vec3(.03,.27,.92),vec3(.05,.45,1.),smoothstep(0.,.35,v));b=mix(b,vec3(.25,.76,1.),smoothstep(.35,.7,v));b=mix(b,vec3(.92,.99,1.),smoothstep(.72,1.05,v));
+ vec3 m=mix(vec3(.17,.07,.40),vec3(.45,.17,.88),smoothstep(0.,.36,v));m=mix(m,vec3(.98,.30,.62),smoothstep(.34,.62,v));m=mix(m,vec3(1.,.66,.34),smoothstep(.58,.82,v));m=mix(m,vec3(1.,.96,.84),smoothstep(.84,1.08,v));
+ return mix(b,m,l);}
+float stars(vec2 p,float many,float drift,float size){float s=0.;for(int k=0;k<2;k++){float g=k==0?13.:8.5;vec2 q=p+vec2(T*drift*(k==0?1.:.55),sin(T*.3+float(k))*1.5);vec2 i=floor(q/g);float r=h(i+float(k)*31.);if(r<many){vec2 o=vec2(h(i+3.1),h(i+9.7))*.7+.15;float d=length(q-(i+o)*g);float z=size*mix(.5,1.25,h(i+5.5));float tw=.55+.45*sin(T*mix(1.2,3.,h(i+1.9))+r*40.);s+=(1.-smoothstep(z-.3,z+.7,d))*tw;}}return min(s,1.);}
+void main(){vec2 p=vec2(gl_FragCoord.x,R.y-gl_FragCoord.y)/S-28.;float r=17.,w=R.x/S-56.;p.y-=5.;
+ float end=mix(max(E,r),w-r,L);float d=length(p-vec2(clamp(p.x,r,end),r))-r;float sf=.7/S;float x=max(E-p.x,0.);
+ float ins=1.-smoothstep(-sf,sf,d);if(p.x>E)ins*=max(L,1.-step(E,p.x));
+ // At the most it breaks out, on both sides, swept back from the knob.
+ float side=p.y<r?0.:37.;float o=max(d,0.);float sw=p.x+o*(K==0?2.6:1.1);float go=T*(K==0?2.6:K==1?.5:.8);
+ float big=n(vec2(sw*.030+go,side+T*.25));float rid=1.-abs(2.*n(vec2(sw*.072+go*1.7,side+11.+T*.5))-1.);
+ float fin=1.-abs(2.*n(vec2(sw*.16+go*2.6,side+23.+T*.8))-1.);
+ float amp=(K==0?33.:K==1?17.:18.)*L*(.12+.50*big*rid+.34*big*fin*fin+.22*rid*rid*rid);
+ float env=smoothstep(E-6.,E-44.,p.x);env*=K==0?mix(.40,1.,exp(-x/120.)):.85;amp*=env;
+ float out_=amp>.05?clamp(1.-o/amp,0.,1.):0.;
+ float y=(p.y-r)/r;float v=0.;vec3 col;float st=0.;
+ if(K==0){
+  float len=mix(34.,330.,pow(H,.8));float fall=exp(-x/len*1.7);
+  float warp=(n(vec2(p.x*.03+T*1.2,p.y*.06))-.5)*7.*H;float yy=p.y+warp;
+  float a=c(vec2(p.x*.022+T*mix(.5,1.7,H),yy*.17));float b=n(vec2(p.x*.045+T*mix(1.1,3.4,H),yy*.42+5.));
+  float core=exp(-y*y*mix(2.6,1.1,H));
+  v=fall*(.34+.95*a*a+.42*b*a)*mix(.62,1.22,H)*mix(.72,1.12,core)+.10*fall;
+  v+=.35*exp(-x/22.)*H;
+  st=stars(vec2(p.x,p.y),mix(0.,.34,H),mix(20.,75.,H),.85)*smoothstep(.0,.35,fall);
+ }else if(K==1){
+  vec2 q=p*vec2(.013,.03)+vec2(T*.10,T*.03);float a=c(q+c(q*1.7+T*.06)*1.5);float g=c(q*2.3-vec2(T*.14,0.)+3.);
+  float glow=exp(-pow((p.x/max(E,1.)-.5-.3*sin(T*.45))*2.2,2.));
+  v=mix(.10,.20,H)+(smoothstep(.36,.78,a)*.42+g*.14)*mix(.35,1.,H)+glow*.14*H;v=mix(v,.02+.40*smoothstep(.3,.8,a)*(.35+.65*glow)+.10*g+.10*glow,L);
+  st=stars(p,mix(.05,.62,H),mix(3.,11.,H),mix(.75,1.05,H));
+ }else{
+  float t=T*mix(.18,.62,H);vec2 q=p*vec2(.021,.040);vec2 k1=vec2(c(q+t*.5),c(q+vec2(5.2,1.3)-t*.4));
+  vec2 k2=vec2(c(q+2.6*k1+vec2(1.7,9.2)+t*.3),c(q+2.6*k1+vec2(8.3,2.8)-t*.25));float a=c(q+2.8*k2);
+  float vein=1.-abs(2.*c(q*1.4+2.2*k2)-1.);v=(smoothstep(.25,.80,a)*.72+pow(vein,7.)*.55)*mix(.45,1.12,H)+.06;
+  st=0.;
+ }
+ col=ramp(clamp(v,0.,1.1),L);
+ vec3 sc=mix(vec3(.86,.96,1.),vec3(1.,.93,.98),L);col=mix(col,sc,st*.92);
+ // a little light at the rim, as of glass
+ col+=.10*H*smoothstep(-3.5,-.5,d)*smoothstep(.2,-1.,y);
+ float halo=exp(-o/mix(2.,6.,H))*smoothstep(.45,1.,H)*.36*smoothstep(E+8.,E-6.,p.x)*mix(1.,.45,clamp(x/max(E,1.),0.,1.));
+ vec3 hc=mix(vec3(.10,.45,1.),vec3(.62,.24,.98),L);
+ // What is outside goes on in the colors of the inside, and cools to its ends.
+ float ov=K==1?mix(.05,.40,out_):min(v,.80)*mix(.35,1.,pow(out_,.7))+.10*out_;
+ vec3 oc=ramp(ov,L);float oa=smoothstep(0.,K==1?.75:.32,out_)*(K==1?.75:1.);
+ float fly=K==0?stars(p*vec2(1.,1.)+vec2(0.,o*.0),.16,95.,.95)*L*smoothstep(24.,6.,o)*env:0.;
+ vec4 c0=vec4(hc*halo,halo);c0=vec4(oc*oa,oa)+c0*(1.-oa);c0=vec4(vec3(1.,.62,.32)*fly,fly)+c0*(1.-fly);
+ gl_FragColor=(vec4(min(col,1.)*ins,ins)+c0*(1.-ins))*F;}`;
+const flame='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12.600 2.800c.5 3.400 5.900 5.900 5.900 11.200a6.500 6.500 0 0 1-13 0c0-2.500 1.200-4.300 2.700-5.600.2 1.700.9 2.700 2 3.200.1-3.600.4-6.300 2.400-8.800z"/><path d="M12.200 14.200c1.300 1.100 1.900 2 1.900 3.100a2.100 2.100 0 0 1-4.200 0c0-1.100.9-2 2.300-3.100z"/></svg>';
+const spark='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.500c.9 5 3.500 7.600 8.500 8.500-5 .9-7.600 3.500-8.500 8.500-.9-5-3.500-7.600-8.500-8.500 5-.9 7.600-3.500 8.500-8.500z"/></svg>';
+const all=[];
+KINDS.forEach(([name,why],K)=>{
+ const s=document.createElement('section');s.innerHTML=`<h2>${name}</h2><p class="why">${why}</p><div class="panel"><div class="head"><div class="lv">思考<b></b></div><div class="md"></div></div><div class="row" tabindex="0" role="slider" aria-label="思考等级" aria-valuemin="1" aria-valuemax="5"><div class="trk"></div><canvas></canvas>${'<i class="dot"></i>'.repeat(4)}<div class="end">${spark}</div><div class="knob"></div></div></div>`;
+ document.querySelector('.all').append(s);const $=q=>s.querySelector(q),row=$('.row'),cv=$('canvas'),gl=cv.getContext('webgl',{premultipliedAlpha:true,preserveDrawingBuffer:true});
+ const sh=(t,x)=>{const o=gl.createShader(t);gl.shaderSource(o,x);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))document.title='ERR '+gl.getShaderInfoLog(o);return o};
+ const P=gl.createProgram();gl.attachShader(P,sh(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'));gl.attachShader(P,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(P);gl.useProgram(P);
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.bindAttribLocation(P,0,'a');gl.vertexAttribPointer(gl.getAttribLocation(P,'a'),2,gl.FLOAT,false,0,0);
+ const u=k=>gl.getUniformLocation(P,k);let at=0,w=0,H=0,E=26,L=0,time=20+K*9,now=0;
+ const pos=i=>i==4?w-19:26+(w-48-52)*i/3;
+ const set=i=>{at=Math.max(0,Math.min(4,i));w=row.clientWidth;const m=at==4;const b=$('b');b.textContent=W[at];b.className=m?'most':'';$('.md').textContent='Opus 5.6'+N[at];$('.trk').style.right=(m?0:48)+'px';$('.knob').style.left=pos(at)+'px';$('.knob').innerHTML=m?spark:'';$('.end').style.opacity=m?0:1;s.querySelectorAll('.dot').forEach((d,i)=>{d.style.left=pos(i)+'px';d.style.background=i<at?'#ffffff73':'var(--dot)';d.style.opacity=i==at||at>2?0:1});row.setAttribute('aria-valuenow',at+1);row.setAttribute('aria-valuetext',W[at])};
+ const pick=e=>{const x=e.clientX-row.getBoundingClientRect().left;let b=0;for(let i=1;i<5;i++)if(Math.abs(pos(i)-x)<Math.abs(pos(b)-x))b=i;if(b!=at)set(b)};
+ row.onpointerdown=e=>{demo=0;row.setPointerCapture(e.pointerId);pick(e);row.onpointermove=pick};row.onpointerup=row.onpointercancel=()=>row.onpointermove=null;
+ row.onkeydown=e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(d){e.preventDefault();demo=0;set(at+d)}};
+ const size=()=>{w=row.clientWidth;const r=Math.max(2,devicePixelRatio||1);cv.style.width=w+56+'px';cv.style.height='100px';cv.width=(w+56)*r;cv.height=100*r;gl.viewport(0,0,cv.width,cv.height);set(at);E=pos(at)};
+ addEventListener('resize',size);
+ all.push({set,size,snap(){H=at/4;E=pos(at);L=at==4?1:0},draw(t){const dt=Math.min(.05,(t-now)/1000);now=t;const go=(a,b,k)=>a+(b-a)*(1-Math.exp(-k*dt));H=go(H,at/4,6);E=go(E,pos(at),16);L=go(L,at==4?1:0,8);time+=dt*(.75+.55*H);gl.uniform2f(u('R'),cv.width,cv.height);gl.uniform1f(u('S'),cv.height/100);gl.uniform1f(u('T'),time);gl.uniform1f(u('H'),H);gl.uniform1f(u('E'),E);gl.uniform1f(u('L'),L);gl.uniform1f(u('F'),1);gl.uniform1i(u('K'),K);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,3)}});
+});
+let demo=0;const first=+(Q.get('at')??3);all.forEach(a=>{a.size();a.set(first);a.snap()});
+if(Q.has('dark'))document.body.classList.add('dark');
+mode.onclick=()=>{mode.textContent=document.body.classList.toggle('dark')?'浅色':'深色'};
+go.onclick=()=>{demo=performance.now()};let step=-1;
+const loop=t=>{if(demo){const i=Math.floor((performance.now()-demo)/1500);if(i>4)demo=0,step=-1;else if(i!=step){step=i;all.forEach(a=>a.set(i))}}all.forEach(a=>a.draw(t));requestAnimationFrame(loop)};requestAnimationFrame(loop);
+</script></html>

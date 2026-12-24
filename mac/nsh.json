@@ -1,0 +1,21 @@
+{
+  "name": "Comet",
+  "id": "com.mrzrb.comet.mac",
+  "version": "0.1.0",
+  "build": 1,
+  "rust": ".",
+  "root": "App",
+  "schemes": ["comet"],
+  "icon": "assets/icon.svg",
+  "application": { "quitMode": "explicit" },
+  "macos": {
+    "activationPolicy": "accessory",
+    "infoPlist": {
+      "NSLocalNetworkUsageDescription": "在局域网里和配对的设备互相找到。",
+      "NSAppTransportSecurity": {
+        "NSAllowsLocalNetworking": true,
+        "NSAllowsArbitraryLoadsInWebContent": true
+      }
+    }
+  }
+}
