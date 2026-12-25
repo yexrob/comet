@@ -49,6 +49,8 @@ The app is `mac/.nsh/out/Comet.app`. `--sign -` signs it for this Mac only. macO
 
 ### iPhone
 
+In the root of the repository, not in `mac`:
+
 ```sh
 rustup target add aarch64-apple-ios
 nsh package --target ios --id <your.bundle.id> \

@@ -49,6 +49,8 @@ nsh package --target macos --sign -
 
 ### iPhone
 
+在仓库根目录运行，不是在 `mac` 里：
+
 ```sh
 rustup target add aarch64-apple-ios
 nsh package --target ios --id <你的 bundle id> \
