@@ -68,6 +68,15 @@ fn look(artifact: &Artifact) -> (ImageAsset, u32) {
     (glyph.icon(), glyph.color())
 }
 
+/// Whether a finger on it is the page's own: a game, a map or a wide table is
+/// swiped every way, and nothing around it is to move with that.
+pub fn is_swiped(artifact: &Artifact) -> bool {
+    match artifact.place {
+        Place::Url(_) | Place::Port { .. } => true,
+        Place::File(_) => serve::is_served(artifact.kind) || artifact.kind == Kind::Table,
+    }
+}
+
 /// What a web view of the page itself is given.
 #[derive(Clone)]
 struct Web {
@@ -291,6 +300,7 @@ impl Sight {
             How::Page => safe_area().bottom.0 + 36.0,
         };
         view()
+            .test_id("artifact")
             .absolute()
             .inset_0()
             .bg(PAGE)
@@ -376,8 +386,9 @@ fn glass() -> View {
 }
 
 /// The one over the page: a swipe puts it away, and it can stay as half of
-/// the screen or as a window.
+/// the screen or as a window. One that is swiped itself goes by its header.
 pub fn pop(id: Memo<Option<String>>, sight_of: Rc<dyn Fn(&str) -> Option<Sight>>) -> impl IntoElement {
+    let own = move || id.get().and_then(|id| store::window_of(&id)).is_some_and(|w| is_swiped(&w.artifact));
     sheet()
         .open(move || Some(id.with(Option::is_some)))
         .on_open_change(move |e: &SheetEvent| {
@@ -385,15 +396,20 @@ pub fn pop(id: Memo<Option<String>>, sight_of: Rc<dyn Fn(&str) -> Option<Sight>>
                 store::close_window(&id);
             }
         })
-        .close_on_swipe(true)
+        .close_on_swipe(move || !own())
         .backdrop_class("bg-black/30")
         .child(dynamic(move || {
             let sight = sight_of(&id.get()?)?;
-            Some(tall(over(sight)))
+            let drag = animated_value(0.0);
+            // It only goes down.
+            let down = drag.interpolate(&[0.0, 3000.0], &[0.0, 3000.0]);
+            Some(tall(over(sight, drag)).bind_translate_y(&down))
         }))
 }
 
-fn over(sight: Sight) -> impl IntoElement {
+fn over(sight: Sight, drag: AnimatedValue) -> impl IntoElement {
+    let swiped = is_swiped(&sight.artifact);
+    let shuts = sight.id.clone();
     let own = sight.clone();
     let stays = move |src: ImageAsset, name: &'static str, how: How| {
         let sight = own.clone();
@@ -442,6 +458,7 @@ fn over(sight: Sight) -> impl IntoElement {
         }))
         .child(
             view()
+                .test_id("artifact header")
                 .absolute()
                 .top_0()
                 .left_0()
@@ -453,6 +470,27 @@ fn over(sight: Sight) -> impl IntoElement {
                 .pl(px(22.0))
                 .pr(px(14.0))
                 .bg(PAGE)
+                .when(swiped, |v| {
+                    v.pan_activation(PanActivation::vertical(px(6.0), px(24.0)))
+                        .pan_values(None, Some(&drag))
+                        .on_pan_end(move |e: &PanEvent| {
+                            let far = e.translation.y.0;
+                            if !e.cancelled && far > 0.0 && (far > win().height.0 * 0.25 || e.velocity_y >= 800.0) {
+                                return store::close_window(&shuts);
+                            }
+                            drag.spring(0.0, spring(0.38, 1.0));
+                        })
+                        .child(
+                            view()
+                                .absolute()
+                                .top(px(6.0))
+                                .left_0()
+                                .right_0()
+                                .items_center()
+                                .pointer_events(PointerEvents::None)
+                                .child(view().w(px(36.0)).h(px(5.0)).rounded(px(2.5)).bg(CHEVRON)),
+                        )
+                })
                 .child(title_of(&sight))
                 .child(glass().child(pen(&sight)).child(dots(&sight)))
                 .child(glass().child(shut(&sight))),
@@ -542,7 +580,8 @@ pub fn half(sight: Sight, moved: impl Fn(f32) + 'static) -> impl IntoElement {
                 .h(px(SEAM))
                 .items_center()
                 .justify_center()
-                .hit_slop(EdgeInsets { top: px(10.0), bottom: px(10.0), left: px(0.0), right: px(0.0) })
+                // None above it: there the page is touched, to its last line.
+                .hit_slop(EdgeInsets { top: px(0.0), bottom: px(10.0), left: px(0.0), right: px(0.0) })
                 .bg(GROUND)
                 .bind_translate_y(&drag)
                 .label("拖动分屏")

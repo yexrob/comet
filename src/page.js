@@ -6,6 +6,9 @@
   // sheet over all that lies behind it (z-index below 0).
   const bare = document.createElement('style');
   bare.textContent = ':where(html){background-color:Canvas}';
+  // Pulled past its end, the whole page would move with the finger.
+  const firm = document.createElement('style');
+  firm.textContent = ':where(html){overscroll-behavior:none}';
   const chosen = document.createElement('style');
   chosen.textContent = '.__comet{outline:3px solid #0a5cff!important;outline-offset:3px;border-radius:6px}';
   const none = (of) => {
@@ -20,7 +23,7 @@
   new MutationObserver((_, seen) => {
     const at = document.head || document.documentElement;
     if (!at) return;
-    if (!bare.isConnected) at.prepend(bare, chosen);
+    if (!bare.isConnected) at.prepend(bare, firm, chosen);
     if (!document.body) return;
     seen.disconnect();
     look();

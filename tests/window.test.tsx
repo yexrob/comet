@@ -43,6 +43,18 @@ test(`windows beside the terminal, ${colorScheme}`, async () => {
   await app.wait(1500);
   await shot("artifact");
   expect(app.texts()).toContain("checkout-report.html");
+  // A finger on it is the page's own, and goes to no other window. Where the
+  // track has slid to is not known here: the line is of the pane beside it.
+  const line = "改了 3 个文件，运行了 2 条命令";
+  await app.drag(line, { x: 330, y: 0 });
+  await app.wait(700);
+  expect(app.shows("label:批注")).toBe(true);
+  await app.press("label:第 1 个分屏");
+  await app.wait(700);
+  expect(app.shows("label:批注")).toBe(false);
+  await app.drag(line, { x: -330, y: 0 });
+  await app.wait(900);
+  expect(app.shows("label:批注")).toBe(true);
   await more(app, "电脑宽度");
   await app.wait(600);
   await shot("desk-wide");

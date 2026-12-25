@@ -28,6 +28,18 @@ for (const colorScheme of ["light", "dark"] as const) {
     await show();
     await shot("over");
     expect(app.shows("label:第 2 个分屏，产物")).toBe(false);
+    // Swiped down it stays: that is the page's own. Its header takes it away.
+    await app.drag("id:artifact", { x: 0, y: 400 });
+    await app.wait(700);
+    expect(app.shows("label:独立窗口")).toBe(true);
+    await app.drag("id:artifact header", { x: 0, y: 60 });
+    await app.wait(700);
+    expect(app.shows("label:独立窗口")).toBe(true);
+    await app.drag("id:artifact header", { x: 0, y: 400 });
+    await app.wait(700);
+    expect(app.shows("label:独立窗口")).toBe(false);
+
+    await show();
     await app.press("label:关闭产物");
     await app.wait(700);
     expect(app.shows("label:独立窗口")).toBe(false);

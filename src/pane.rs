@@ -281,12 +281,14 @@ pub fn page(computer: String, at: PaneRef) -> NavPage {
     let tab = computed(move || {
         here.with(|(computer, at)| (computer.clone(), at.source, at.session.clone(), at.tab.clone()))
     });
-    nav_page().child(
+    // A page an agent made is there, and is swiped itself.
+    let swiped = signal(false);
+    nav_page().pop_on_swipe(move || !swiped.get() || over.get()).child(
         view().flex_1().bg(PAGE).overflow_hidden().child(stage().child(overview::overview(here, over, far, to.clone()))).child(
             overview::shrinks(far, over, here).child(
                 view().flex_1().bg(PAGE).child(stage().bind_opacity(&shade).child(dynamic(move || {
                     drop(tab.get());
-                    tab_view(here.get_untracked(), over, far, to.clone())
+                    tab_view(here.get_untracked(), over, far, to.clone(), swiped)
                 }))),
             ),
         ),
@@ -361,7 +363,7 @@ fn pill_room() -> f32 {
     pill_edge() + PILL_HIGH + 10.0
 }
 
-fn tab_view(here: Here, over: Signal<bool>, far: AnimatedValue, to: Rc<dyn Fn(Here)>) -> impl IntoElement {
+fn tab_view(here: Here, over: Signal<bool>, far: AnimatedValue, to: Rc<dyn Fn(Here)>, swiped: Signal<bool>) -> impl IntoElement {
     let owner = Owner::current();
     // Changes as the phone is turned.
     let wide = || untracked(room);
@@ -688,9 +690,16 @@ fn tab_view(here: Here, over: Signal<bool>, far: AnimatedValue, to: Rc<dyn Fn(He
         // The next one is not to be seen beside the notch.
         view().absolute().inset_0().overflow_hidden().child(track)
     };
+    // Its swipes are its own; the marks below go to the others.
+    let is_swiped = |id: String| store::window_of(&id).is_some_and(|w| artifact::is_swiped(&w.artifact));
+    let alone = computed(move || ids.with(|ids| ids.get(front.get()).cloned()).is_some_and(is_swiped));
+    effect(move || {
+        let now = alone.get() || halved.get().is_some_and(is_swiped);
+        swiped.set(now);
+    });
     let pager = view()
         .flex_1()
-        .pan_enabled(move || !spread.taps.get())
+        .pan_enabled(move || !spread.taps.get() && !alone.get())
         .pan_activation(PanActivation::horizontal(px(12.0), px(12.0)))
         .pan_values(Some(&pulled), None)
         .on_pan_start(move |_: &PanEvent| peek())
