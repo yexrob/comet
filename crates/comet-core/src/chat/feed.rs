@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// How much of a long conversation is read at first.
-const RECENT: usize = 1_500_000;
+const RECENT: usize = 4_000_000;
 /// How much of the file is searched for that.
 const SEARCHED: usize = 40_000_000;
 /// How much of a command's output is kept.

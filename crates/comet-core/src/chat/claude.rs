@@ -13,9 +13,17 @@ use super::{
 };
 use crate::artifact::{self, Artifact, Kind};
 
-/// Leaves out what is not read, and pictures.
+/// Leaves out what is not read, and pictures. Most of the rest is there twice:
+/// what a command printed, what a file held and how it changed, and what a
+/// tool was given. The room is for the conversation.
 pub(super) const ONLY: &str = r#"  only() {
-    LC_ALL=C sed -E -e '/"type":"api-request/d' -e 's/"(data|base64|signature)":"[A-Za-z0-9+/=]*"/"\1":""/g' |
+    str='[^"\\]*(\\.[^"\\]*)*'
+    flat="\\{([^{}\"]|\"$str\")*\\}"
+    LC_ALL=C sed -E -e '/"type":"api-request/d' -e 's/"(data|base64|signature)":"[A-Za-z0-9+/=]*"/"\1":""/g' \
+      -e "s/\"(stdout|originalFile)\":\"$str\"/\"\1\":\"\"/g" \
+      -e "s/(\"filePath\":\"[^\"]*\",\"content\":)\"$str\"/\1\"\"/g" \
+      -e "s/\"lines\":\\[(\"$str\",?)*\\]/\"lines\":[]/g" \
+      -e "s/\"wireToolInputs\":\\{\"[^\"]*\":$flat\\}/\"wireToolInputs\":{}/g" |
       LC_ALL=C grep -E '"type":"(user|assistant|ai-title|queue-operation|permission-mode)"|"subtype":"(local_command|informational)"'
   }
 "#;
@@ -543,6 +551,39 @@ mod tests {
     fn gives(id: &str, text: &str, failed: bool) -> Value {
         json!({"type": "user", "message": {"content": [
             {"type": "tool_result", "tool_use_id": id, "content": text, "is_error": failed}]}})
+    }
+
+    #[test]
+    fn only_what_is_read_comes_over() {
+        let hard = "a \"b\" \\ {c} [\"d\"], \\\" 中\n".repeat(500);
+        let lines = [
+            json!({"type": "user", "message": {"content": "one \"stdout\":\"kept\""}}),
+            json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Write",
+                "input": {"file_path": "/a", "content": "kept"}}]}, "wireToolInputs": {"t": {"content": hard, "n": 1}}, "last": 1}),
+            json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "kept"}]},
+                "toolUseResult": {"stdout": hard, "backgroundTaskId": "kept", "originalFile": hard, "file": "@",
+                    "structuredPatch": [{"lines": [hard, hard]}]}, "last": 2}),
+            json!({"type": "attachment", "content": hard}),
+        ];
+        let all: String = lines.iter().map(|l| format!("{l}\n")).collect();
+        // Here the order counts.
+        let all = all.replace("\"@\"", &format!("{{\"filePath\":\"/a\",\"content\":{}}}", json!(hard)));
+        let mut sh = std::process::Command::new("/bin/sh")
+            .args(["-c", &format!("{ONLY}only")])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::io::Write::write_all(&mut sh.stdin.take().unwrap(), all.as_bytes()).unwrap();
+        let out = String::from_utf8(sh.wait_with_output().unwrap().stdout).unwrap();
+        let left: Vec<Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        assert_eq!(left.len(), 3);
+        assert_eq!(left[0], lines[0]);
+        assert_eq!(left[1]["message"], lines[1]["message"]);
+        assert_eq!((&left[1]["wireToolInputs"], &left[1]["last"]), (&json!({}), &json!(1)));
+        assert_eq!(left[2]["message"], lines[2]["message"]);
+        assert_eq!((&left[2]["toolUseResult"]["backgroundTaskId"], &left[2]["last"]), (&json!("kept"), &json!(2)));
+        assert!(out.len() < 1500, "{}", out.len());
     }
 
     #[test]
