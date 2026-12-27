@@ -1,18 +1,19 @@
 //! What can be chosen about the app, in a sheet with pages.
 
 use comet_core::host::Phase;
-use nsh_base::{MenuButtonItem, SheetEvent, input, menu_button, sheet};
+use nsh_base::{MenuButtonItem, SheetEvent, input, sheet};
 use comet_term::{Term, TermOptions, Theme, render::Painter};
-use nsh_core::{element::AdaptiveColor, prelude::*};
+use nsh_core::{element::{AdaptiveColor, IntoReactive}, prelude::*};
 use nsh_gpu::GpuViewExt;
 
 use crate::{
     store::How,
     card::{self, Card},
     keychain, keys, lock, pane,
-    prefs::{self, Cursor, Look, Prefs},
-    store,
+    prefs::{self, Cursor, Language, Look, Prefs},
+    store, tailnet,
     ui::*,
+    words::t,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,18 +38,18 @@ impl Page {
         &[Page::About],
     ];
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Page::General => "通用",
-            Page::Computers => "电脑",
-            Page::Look => "外观",
-            Page::Theme => "终端主题",
-            Page::Terminal => "终端",
-            Page::Keyboard => "键盘",
-            Page::Alerts => "提醒",
-            Page::Safety => "隐私与安全",
-            Page::About => "关于",
-        }
+    pub fn name(self) -> String {
+        t!(match self {
+            Page::General => "settings.general",
+            Page::Computers => "settings.computers",
+            Page::Look => "common.looks",
+            Page::Theme => "common.terminal_theme",
+            Page::Terminal => "common.terminal",
+            Page::Keyboard => "common.keyboard",
+            Page::Alerts => "settings.alerts",
+            Page::Safety => "settings.safety",
+            Page::About => "settings.about",
+        })
     }
 
     fn face(self) -> (ImageAsset, u32, u32) {
@@ -68,34 +69,34 @@ impl Page {
     fn value(self) -> String {
         match self {
             Page::Computers => store::ids().len().to_string(),
-            Page::Look => look_name(prefs::with(|p| p.look)).to_owned(),
-            Page::Theme => theme_name(prefs::with(|p| p.theme)).to_owned(),
-            Page::Alerts => "打开 App 时".into(),
+            Page::Look => look_name(prefs::with(|p| p.look)),
+            Page::Theme => theme_name(prefs::with(|p| p.theme)),
+            Page::Alerts => t!("settings.alerts.when"),
             Page::About => env!("CARGO_PKG_VERSION").into(),
             _ => String::new(),
         }
     }
 }
 
-fn look_name(look: Look) -> &'static str {
-    match look {
-        Look::Auto => "自动",
-        Look::Light => "浅色",
-        Look::Dark => "深色",
-    }
+fn look_name(look: Look) -> String {
+    t!(match look {
+        Look::Auto => "settings.look.auto",
+        Look::Light => "common.light",
+        Look::Dark => "common.dark",
+    })
 }
 
-fn theme_name(theme: Look) -> &'static str {
-    match theme {
-        Look::Auto => "跟随外观",
-        Look::Light => "纸白",
-        Look::Dark => "石墨",
-    }
+fn theme_name(theme: Look) -> String {
+    t!(match theme {
+        Look::Auto => "settings.theme.auto",
+        Look::Light => "settings.theme.paper",
+        Look::Dark => "settings.theme.graphite",
+    })
 }
 
 /// The name of the group below it.
 fn head(name: &'static str) -> impl IntoElement {
-    text(name)
+    text(move || t!(name))
         .ml(px(18.0))
         .mb(px(8.0))
         .text_size(px(14.0))
@@ -119,7 +120,7 @@ fn stepper(
             .hit_slop(EdgeInsets { top: px(6.0), bottom: px(6.0), left: px(0.0), right: px(0.0) })
             .active(|s| s.opacity(0.4))
             .role(AccessibilityRole::Button)
-            .label(format!("{name}{what}"))
+            .label(move || t!(what, name = t!(name)))
             .on_press(move || {
                 buzz();
                 prefs::change(|p| step(p, by));
@@ -127,16 +128,16 @@ fn stepper(
             .child(text(sign).text_size(px(20.0)))
     };
     row(line.then_some(18.0))
-        .child(words(name))
+        .child(words(move || t!(name)))
         .child(text(shown).mr(px(12.0)).text_size(px(16.0)).text_color(INK3))
         .child(
             view()
                 .flex_row()
                 .rounded(px(17.0))
                 .bg(FIELD)
-                .child(button(-1, "−", "减小"))
+                .child(button(-1, "−", "settings.less"))
                 .child(view().w(px(1.0)).h(px(18.0)).self_center().bg(SHEET_LINE))
-                .child(button(1, "+", "增大")),
+                .child(button(1, "+", "settings.greater")),
         )
         .into_element()
 }
@@ -151,19 +152,19 @@ fn choice<T: Copy + PartialEq + 'static>(
 ) -> AnyElement {
     let shown = move || {
         let now = prefs::with(now);
-        all.iter().find(|(v, _)| *v == now).map_or("", |(_, n)| *n)
+        all.iter().find(|(v, _)| *v == now).map(|(_, name)| t!(name)).unwrap_or_default()
     };
     row(line.then_some(18.0))
-        .child(words(name))
+        .child(words(move || t!(name)))
         .child(
-            menu_button()
+            menu(8.0)
                 .items(move || {
                     let now = prefs::with(now);
-                    all.iter().map(|(v, n)| MenuButtonItem::new(*n, *n).checked(*v == now)).collect::<Vec<_>>()
+                    all.iter().map(|(v, name)| MenuButtonItem::new(*name, t!(name)).checked(*v == now)).collect::<Vec<_>>()
                 })
-                .accessibility_label(name)
+                .accessibility_label(move || Some(t!(name).into()))
                 .on_select(move |what: &SharedString| {
-                    if let Some((v, _)) = all.iter().find(|(_, n)| *n == &**what) {
+                    if let Some((v, _)) = all.iter().find(|(_, name)| *name == &**what) {
                         prefs::change(|p| set(p, *v));
                     }
                 })
@@ -191,9 +192,12 @@ fn sample() -> AnyElement {
     });
     term.resize(80, 4);
     term.write(
-        "\x1b[34m~/storefront\x1b[0m \x1b[35mmain\x1b[0m $ pnpm test\r\n\x1b[32m✓\x1b[0m 12 passed \x1b[2m(1.24s)\x1b[0m\r\n\
-         \x1b[38;2;232;226;150m这行颜色很浅\x1b[0m \x1b[33mwarning\x1b[0m\r\n\x1b[34m~/storefront\x1b[0m $ "
-            .as_bytes(),
+        format!(
+            "\x1b[34m~/storefront\x1b[0m \x1b[35mmain\x1b[0m $ pnpm test\r\n\x1b[32m✓\x1b[0m 12 passed \x1b[2m(1.24s)\x1b[0m\r\n\
+             \x1b[38;2;232;226;150m{}\x1b[0m \x1b[33mwarning\x1b[0m\r\n\x1b[34m~/storefront\x1b[0m $ ",
+            t!("settings.sample.pale")
+        )
+        .as_bytes(),
     );
     let (drawn, looks) = (term.clone(), term.clone());
     effect(move || {
@@ -271,7 +275,7 @@ fn phone(look: Look) -> impl IntoElement {
         .flex_1()
         .items_center()
         .role(AccessibilityRole::Button)
-        .label(look_name(look))
+        .label(move || look_name(look))
         .on_press(move || {
             buzz();
             prefs::change(|p| p.look = look);
@@ -287,7 +291,7 @@ fn phone(look: Look) -> impl IntoElement {
                 ),
         )
         .child(
-            text(look_name(look))
+            text(move || look_name(look))
                 .mt(px(6.0))
                 .text_size(px(14.0))
                 .text_color(move || if on() { INK } else { INK2 }),
@@ -310,7 +314,7 @@ fn caps() -> impl IntoElement {
             .border(px(1.0))
             .border_color(move || if on() { clear() } else { SHEET_LINE })
             .role(AccessibilityRole::Switch)
-            .label(format!("按键 {key}"))
+            .label(move || t!("settings.keys.key", key = key))
             .on_press(move || {
                 buzz();
                 prefs::change(|p| {
@@ -335,14 +339,14 @@ fn line() -> AnyElement {
 fn swatch(theme: Look) -> impl IntoElement {
     let colors = if theme == Look::Dark { Theme::GRAPHITE } else { Theme::PAPER };
     let ink = |c: comet_term::Rgb| rgb(u32::from(c.0) << 16 | u32::from(c.1) << 8 | u32::from(c.2));
-    let word = |t: &'static str, c| text(t).text_color(ink(c));
+    let word = |line: &'static str, c| text(line).text_color(ink(c));
     let (plain, green, red, purple) = (colors.foreground, colors.ansi[2], colors.ansi[1], colors.ansi[5]);
     let row = || text("").font_family("Menlo").text_size(px(10.5)).line_height(px(16.5)).number_of_lines(1);
     let on = move || prefs::with(|p| p.theme == theme);
     view()
         .flex_1()
         .role(AccessibilityRole::Button)
-        .label(theme_name(theme))
+        .label(move || theme_name(theme))
         .on_press(move || {
             buzz();
             prefs::change(|p| p.theme = theme);
@@ -361,12 +365,12 @@ fn swatch(theme: Look) -> impl IntoElement {
                         .py(px(13.0))
                         .bg(ink(colors.background))
                         .child(row().child(word("❯", green)).child(word(" git status", plain)))
-                        .child(row().child(word("位于分支 ", plain)).child(word("main", purple)))
+                        .child(row().child(text(|| format!("{} ", t!("settings.sample.branch"))).text_color(ink(plain))).child(word("main", purple)))
                         .child(row().child(word("  + 58 ", green)).child(word("- 3", red)))
                         .child(row().child(word("✓ 12 passed", green))),
                 ),
         )
-        .child(text(theme_name(theme)).mt(px(5.0)).ml(px(6.0)).text_size(px(14.0)))
+        .child(text(move || theme_name(theme)).mt(px(5.0)).ml(px(6.0)).text_size(px(14.0)))
 }
 
 /// `page` is the one it opens at, and stays as the phone is turned.
@@ -405,7 +409,7 @@ fn body(open: Signal<bool>, card: Signal<Option<Card>>, page: Signal<Option<Page
         });
     };
     let near = away.interpolate(&[0.0, wide], &[1.0, 0.0]);
-    let title = move || page.get().map_or("设置", Page::name);
+    let title = move || page.get().map_or_else(|| t!("common.settings"), Page::name);
     stage()
         .overflow_hidden()
         .child(
@@ -416,13 +420,13 @@ fn body(open: Signal<bool>, card: Signal<Option<Card>>, page: Signal<Option<Page
                 .child(
                     scroll().flex_1().keyboard_dismiss_mode(KeyboardDismissMode::OnDrag).child(
                         view().pt(px(96.0)).pb(px(120.0)).px(px(16.0)).child(dynamic(move || {
-                            let word = asked.with(|a| a.trim().to_owned());
+                            let word = asked.with(|a| a.trim().to_lowercase());
                             let groups: Vec<_> = Page::ALL
                                 .iter()
                                 .filter_map(|pages| {
                                     let rows: Vec<_> = pages
                                         .iter()
-                                        .filter(|p| p.name().contains(&word))
+                                        .filter(|p| p.name().to_lowercase().contains(&word))
                                         .enumerate()
                                         .map(|(at, p)| entry(*p, at > 0, to))
                                         .collect();
@@ -433,7 +437,7 @@ fn body(open: Signal<bool>, card: Signal<Option<Card>>, page: Signal<Option<Page
                                 view()
                                     .items_center()
                                     .pt(px(80.0))
-                                    .child(text("没有这项设置").text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD))
+                                    .child(text(|| t!("settings.none")).text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD))
                                     .into_element()
                             } else {
                                 view().child(groups).into_element()
@@ -459,9 +463,9 @@ fn body(open: Signal<bool>, card: Signal<Option<Card>>, page: Signal<Option<Page
                                 input()
                                     .value(move || asked.get())
                                     .on_change(move |t: &str| asked.set(t.to_owned()))
-                                    .placeholder("搜索设置")
+                                    .placeholder(|| t!("settings.search"))
                                     .placeholder_color(quiet_ink)
-                                    .label("搜索设置")
+                                    .label(|| t!("settings.search"))
                                     .flex_1()
                                     .h(px(48.0))
                                     .text_size(px(17.0))
@@ -525,7 +529,7 @@ fn body(open: Signal<bool>, card: Signal<Option<Card>>, page: Signal<Option<Page
                         .child(text(title).text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD)),
                 )
                 .child(
-                    round(BACK, "返回", move || back(None))
+                    round(BACK, "common.back", move || back(None))
                         .absolute()
                         .top(px(16.0))
                         .left(px(16.0))
@@ -534,7 +538,7 @@ fn body(open: Signal<bool>, card: Signal<Option<Card>>, page: Signal<Option<Page
                         .bind_opacity(&near)
                         .bind_scale(&near.interpolate(&[0.0, 1.0], &[0.6, 1.0])),
                 )
-                .child(round(CLOSE, "关闭", move || open.set(false)).absolute().top(px(16.0)).right(px(16.0)).size(px(45.0))),
+                .child(round(CLOSE, "common.close", move || open.set(false)).absolute().top(px(16.0)).right(px(16.0)).size(px(45.0))),
         )
 }
 
@@ -552,8 +556,8 @@ pub fn row(inset: Option<f32>) -> View {
         .child(inset.map(|at| view().absolute().top_0().left(px(at)).right(px(18.0)).h(px(1.0)).bg(SHEET_LINE)))
 }
 
-fn words(line: impl Into<SharedString>) -> impl IntoElement {
-    text(line.into()).flex_1().text_size(px(16.0))
+fn words(line: impl IntoReactive<SharedString>) -> impl IntoElement {
+    text(line).flex_1().text_size(px(16.0))
 }
 
 pub fn square(src: ImageAsset, from: u32, to: u32) -> impl IntoElement {
@@ -576,28 +580,67 @@ fn entry(page: Page, line: bool, to: impl Fn(Page) + 'static) -> impl IntoElemen
         .active(|s| s.bg(PRESSED))
         .on_press(move || to(page))
         .child(square(src, a, b))
-        .child(words(page.name()))
-        .child(text(page.value()).text_size(px(16.0)).text_color(INK3))
+        .child(words(move || page.name()))
+        .child(text(move || page.value()).text_size(px(16.0)).text_color(INK3))
         .child(view().ml(px(8.0)).child(icon(NEXT, 14.0, CHEVRON)))
 }
 
-fn value(name: &'static str, is: impl Into<SharedString>, line: bool) -> impl IntoElement {
-    row(line.then_some(18.0)).child(words(name)).child(text(is.into()).text_size(px(16.0)).text_color(INK3))
+fn value(name: impl IntoReactive<SharedString>, is: impl IntoReactive<SharedString>, line: bool) -> impl IntoElement {
+    row(line.then_some(18.0)).child(words(name)).child(text(is).text_size(px(16.0)).text_color(INK3))
+}
+
+fn tailnet_group() -> impl IntoElement {
+    let shown = global::<tailnet::Shown>();
+    let on = || prefs::with(|p| p.tailnet);
+    let login = move || shown.with(|s| s.state.login.clone());
+    let state = move || shown.with(|s| {
+        t!(match &*s.way {
+            _ if !s.state.is_on() && !s.state.login.is_empty() => "settings.tailnet.login",
+            _ if !s.state.is_on() => "settings.tailnet.starting",
+            "direct" => "settings.tailnet.direct",
+            "relay" => "settings.tailnet.relay",
+            _ => "settings.tailnet.on",
+        })
+    });
+    let takes = move || shown.with(|s| s.takes.map_or(String::new(), |(memory, share)| format!("{} MB · {share}%", memory >> 20)));
+    view()
+        .child(head("settings.tailnet"))
+        .child(
+            view()
+                .mb(px(26.0))
+                .rounded(px(26.0))
+                .overflow_hidden()
+                .bg(SHEET_CARD)
+                .child(switch("settings.tailnet.use", on, || prefs::change(|p| p.tailnet = !p.tailnet)))
+                .child(when(on, move || {
+                    view()
+                        .child(value(|| t!("settings.tailnet.state"), state, true))
+                        .child(value(|| t!("settings.tailnet.takes"), takes, true))
+                        .child(when(move || !login().is_empty(), move || {
+                            row(Some(18.0))
+                                .role(AccessibilityRole::Button)
+                                .active(|s| s.bg(PRESSED))
+                                .on_press(move || drop(open_url(shown.with_untracked(|s| s.state.login.clone()))))
+                                .child(text(|| t!("settings.tailnet.open")).text_size(px(16.0)).text_color(BLUE))
+                        }))
+                })),
+        )
+        .child(foot("settings.tailnet.foot"))
 }
 
 fn foot(line: &'static str) -> impl IntoElement {
-    text(line).px(px(18.0)).mt(px(-16.0)).mb(px(26.0)).text_size(px(13.0)).line_height(px(19.5)).text_color(INK2)
+    text(move || t!(line)).px(px(18.0)).mt(px(-16.0)).mb(px(26.0)).text_size(px(13.0)).line_height(px(19.5)).text_color(INK2)
 }
 
 fn switch(name: &'static str, on: impl Fn() -> bool + Copy + 'static, flip: impl Fn() + 'static) -> impl IntoElement {
     row(None)
         .role(AccessibilityRole::Switch)
-        .label(name)
+        .label(move || t!(name))
         .on_press(move || {
             flip();
             buzz();
         })
-        .child(words(name))
+        .child(words(move || t!(name)))
         .child(
             view()
                 .w(px(64.0))
@@ -628,10 +671,19 @@ fn inside(page: Page, open: Signal<bool>, card: Signal<Option<Card>>) -> AnyElem
     match page {
         Page::General => view()
             .child(group([
-                switch("触感反馈", || prefs::with(|p| p.haptic), || prefs::change(|p| p.haptic = !p.haptic)).into_element(),
+                choice(
+                    "settings.language",
+                    false,
+                    &[(Language::Auto, "common.as_system"), (Language::Chinese, "settings.language.zh"), (Language::English, "settings.language.en")],
+                    |p| p.language,
+                    |p, v| p.language = v,
+                ),
                 line(),
-                switch("连接后回到上次的标签", || prefs::with(|p| p.resume), || prefs::change(|p| p.resume = !p.resume)).into_element(),
+                switch("common.haptic", || prefs::with(|p| p.haptic), || prefs::change(|p| p.haptic = !p.haptic)).into_element(),
+                line(),
+                switch("settings.resume", || prefs::with(|p| p.resume), || prefs::change(|p| p.resume = !p.resume)).into_element(),
             ]))
+            .child(tailnet::BUILT.then(tailnet_group))
             .into_element(),
         Page::Computers => {
             let edit = move |c: Card| {
@@ -669,14 +721,14 @@ fn inside(page: Page, open: Signal<bool>, card: Signal<Option<Card>>) -> AnyElem
                         .child(dynamic(move || {
                             let phase = store::live(&seen).map(|l| l.state.phase);
                             let (word, ink) = match phase {
-                                Some(Phase::Online) => ("已连接", GREEN),
-                                Some(Phase::Failed(_)) => ("没有连上", RED),
-                                Some(Phase::Confirm { .. }) => ("待核对", INK2),
-                                Some(Phase::Off) => ("未连接", INK2),
-                                Some(_) => ("正在连接", INK2),
-                                None => ("", INK2),
+                                Some(Phase::Online) => ("common.connected", GREEN),
+                                Some(Phase::Failed(_)) => ("common.not_reached", RED),
+                                Some(Phase::Confirm { .. }) => ("settings.unverified", INK2),
+                                Some(Phase::Off) => ("settings.off", INK2),
+                                Some(_) => ("common.connecting", INK2),
+                                None => return None,
                             };
-                            text(word).mx(px(8.0)).text_size(px(14.0)).text_color(ink)
+                            Some(text(move || t!(word)).mx(px(8.0)).text_size(px(14.0)).text_color(ink))
                         }))
                         .child(icon(NEXT, 14.0, CHEVRON))
                 })))
@@ -685,7 +737,7 @@ fn inside(page: Page, open: Signal<bool>, card: Signal<Option<Card>>) -> AnyElem
                         .role(AccessibilityRole::Button)
                         .active(|s| s.bg(PRESSED))
                         .on_press(move || edit(Card::New))
-                        .child(text("添加电脑").text_size(px(16.0)).text_color(BLUE)),
+                        .child(text(|| t!("common.add_computer")).text_size(px(16.0)).text_color(BLUE)),
                 ))
                 .child(group(
                     row(None)
@@ -694,14 +746,14 @@ fn inside(page: Page, open: Signal<bool>, card: Signal<Option<Card>>) -> AnyElem
                         .on_press(|| match keychain::phone_key().map(|key| comet_core::ssh::public_key(&key)) {
                             Ok(Some(line)) => {
                                 drop(set_clipboard_text(line));
-                                store::notice("已复制公钥");
+                                store::notice(t!("settings.public_key.copied"));
                             }
-                            _ => store::notice("钥匙串打不开"),
+                            _ => store::notice(t!("settings.no_keychain")),
                         })
-                        .child(words("SSH 公钥"))
-                        .child(text("复制").text_size(px(16.0)).text_color(BLUE)),
+                        .child(words(|| t!("settings.public_key")))
+                        .child(text(|| t!("common.copy")).text_size(px(16.0)).text_color(BLUE)),
                 ))
-                .child(foot("加到电脑的 ~/.ssh/authorized_keys，就能不用密码登录。"))
+                .child(foot("settings.public_key.foot"))
                 .into_element()
         }
         Page::Look => group(
@@ -730,109 +782,114 @@ fn inside(page: Page, open: Signal<bool>, card: Signal<Option<Card>>) -> AnyElem
                         buzz();
                         prefs::change(|p| p.theme = Look::Auto);
                     })
-                    .child(words("跟随外观"))
+                    .child(words(|| t!("settings.theme.auto")))
                     .child(when(|| prefs::with(|p| p.theme == Look::Auto), || icon(CHECK, 20.0, BLUE))),
             ))
             .into_element(),
         Page::Keyboard => {
-            let shown = |hundredths: u32| format!("{:.2} 秒", hundredths as f32 / 100.0);
+            let shown = |hundredths: u32| t!("settings.seconds", n = format!("{:.2}", hundredths as f32 / 100.0));
             let moved = |v: u32, by: i32, step: i32, most: u32| (v as i32 + by * step).clamp(step, most as i32) as u32;
             view()
-                .child(head("系统键盘"))
-                .child(group(switch("回到终端时重新打开", || prefs::with(|p| p.keeps), || prefs::change(|p| p.keeps = !p.keeps))))
-                .child(foot("离开时键盘开着的标签，再进去键盘还开着。"))
-                .child(head("摇杆"))
+                .child(head("common.system_keyboard"))
+                .child(group(switch("settings.keyboard.keeps", || prefs::with(|p| p.keeps), || prefs::change(|p| p.keeps = !p.keeps))))
+                .child(foot("settings.keyboard.keeps.foot"))
+                .child(head("settings.stick"))
                 .child(group([
-                    stepper("连发延迟", false, move || shown(prefs::with(|p| p.wait)), move |p, by| p.wait = moved(p.wait, by, 5, 100)),
-                    stepper("上下间隔", true, move || shown(prefs::with(|p| p.steps)), move |p, by| p.steps = moved(p.steps, by, 1, 50)),
-                    stepper("左右间隔", true, move || shown(prefs::with(|p| p.slides)), move |p, by| p.slides = moved(p.slides, by, 1, 50)),
+                    stepper("settings.stick.wait", false, move || shown(prefs::with(|p| p.wait)), move |p, by| p.wait = moved(p.wait, by, 5, 100)),
+                    stepper("settings.stick.steps", true, move || shown(prefs::with(|p| p.steps)), move |p, by| p.steps = moved(p.steps, by, 1, 50)),
+                    stepper("settings.stick.slides", true, move || shown(prefs::with(|p| p.slides)), move |p, by| p.slides = moved(p.slides, by, 1, 50)),
                 ]))
-                .child(foot("拖得越远，连发越快。"))
-                .child(head("按键条"))
+                .child(foot("settings.stick.foot"))
+                .child(head("settings.keys"))
                 .child(group([
-                    switch("显示按键条", || prefs::with(|p| p.keys), || prefs::change(|p| p.keys = !p.keys)).into_element(),
+                    switch("settings.keys.shown", || prefs::with(|p| p.keys), || prefs::change(|p| p.keys = !p.keys)).into_element(),
                     line(),
                     caps().into_element(),
                 ]))
-                .child(foot("点一下隐藏用不到的键。按键条往上拖可以打开写消息的面板。"))
+                .child(foot("settings.keys.foot"))
                 .into_element()
         }
         Page::Alerts => view()
             .child(group([
-                switch("需要批准时", || prefs::with(|p| p.asks), || prefs::change(|p| p.asks = !p.asks)).into_element(),
+                switch("settings.alerts.asks", || prefs::with(|p| p.asks), || prefs::change(|p| p.asks = !p.asks)).into_element(),
                 line(),
-                switch("任务完成时", || prefs::with(|p| p.done), || prefs::change(|p| p.done = !p.done)).into_element(),
+                switch("settings.alerts.done", || prefs::with(|p| p.done), || prefs::change(|p| p.done = !p.done)).into_element(),
             ]))
-            .child(foot("电脑上没有安装 Comet 的服务，所以提醒只在 App 打开时出现。"))
+            .child(foot("settings.alerts.foot"))
             .into_element(),
         Page::Terminal => view()
-            .child(head("文字"))
+            .child(head("settings.text"))
             .child(group([
-                choice("字体", false, &[(false, "JetBrains Mono"), (true, "Menlo")], |p| p.menlo, |p, v| p.menlo = v),
-                stepper("字号", true, || prefs::with(|p| p.font.to_string()), |p, by| p.font = (p.font + by as f32).clamp(9.0, 20.0)),
+                choice("settings.font", false, &[(false, "settings.font.jetbrains"), (true, "settings.font.menlo")], |p| p.menlo, |p, v| p.menlo = v),
+                stepper("settings.font_size", true, || prefs::with(|p| p.font.to_string()), |p, by| p.font = (p.font + by as f32).clamp(9.0, 20.0)),
                 stepper(
-                    "行高",
+                    "settings.line_height",
                     true,
                     || prefs::with(|p| format!("+{}%", p.spacing)),
                     |p, by| p.spacing = (p.spacing as i32 + by * 5).clamp(0, 50) as u32,
                 ),
                 sample(),
             ]))
-            .child(group(switch("增强文字对比度", || prefs::with(|p| p.contrast), || prefs::change(|p| p.contrast = !p.contrast))))
-            .child(foot("文字颜色和背景太接近时，自动调深或调亮。"))
-            .child(head("光标"))
+            .child(group(switch("settings.contrast", || prefs::with(|p| p.contrast), || prefs::change(|p| p.contrast = !p.contrast))))
+            .child(foot("settings.contrast.foot"))
+            .child(head("settings.cursor"))
             .child(group([
                 choice(
-                    "样式",
+                    "settings.cursor.style",
                     false,
-                    &[(Cursor::Program, "由程序决定"), (Cursor::Block, "方块"), (Cursor::Bar, "竖线"), (Cursor::Underline, "下划线")],
+                    &[
+                        (Cursor::Program, "settings.cursor.program"),
+                        (Cursor::Block, "settings.cursor.block"),
+                        (Cursor::Bar, "settings.cursor.bar"),
+                        (Cursor::Underline, "settings.cursor.underline"),
+                    ],
                     |p| p.cursor,
                     |p, v| p.cursor = v,
                 ),
                 line(),
-                switch("闪烁", || prefs::with(|p| p.blinks), || prefs::change(|p| p.blinks = !p.blinks)).into_element(),
+                switch("settings.cursor.blink", || prefs::with(|p| p.blinks), || prefs::change(|p| p.blinks = !p.blinks)).into_element(),
                 line(),
-                switch("平滑移动", || prefs::with(|p| p.glide), || prefs::change(|p| p.glide = !p.glide)).into_element(),
+                switch("settings.cursor.glide", || prefs::with(|p| p.glide), || prefs::change(|p| p.glide = !p.glide)).into_element(),
             ]))
-            .child(head("图片、网页和文件"))
+            .child(head("settings.opened"))
             .child(group([
                 choice(
-                    "点开时",
+                    "settings.opened.as",
                     false,
-                    &[(How::Pop, "弹出"), (How::Half, "上下分屏"), (How::Page, "独立窗口")],
+                    &[(How::Pop, "settings.opened.pop"), (How::Half, "common.split_view"), (How::Page, "common.own_window")],
                     |p| p.opens,
                     |p, v| p.opens = v,
                 ),
                 line(),
-                switch("打开外部网页前先询问", || prefs::with(|p| p.wary), || prefs::change(|p| p.wary = !p.wary)).into_element(),
+                switch("settings.opened.wary", || prefs::with(|p| p.wary), || prefs::change(|p| p.wary = !p.wary)).into_element(),
             ]))
-            .child(foot("打开后还能随时换成另外两种。"))
+            .child(foot("settings.opened.foot"))
             .into_element(),
         Page::About => view()
             .child(group([
-                value("版本", env!("CARGO_PKG_VERSION"), false).into_element(),
-                value("许可证", "AGPL-3.0", true).into_element(),
+                value(|| t!("settings.version"), env!("CARGO_PKG_VERSION"), false).into_element(),
+                value(|| t!("settings.license"), "AGPL-3.0", true).into_element(),
             ]))
-            .child(head("用到的开源项目"))
+            .child(head("settings.projects"))
             .child(group([
-                value("nsh", "界面", false).into_element(),
-                value("Ghostty", "终端", true).into_element(),
+                value("nsh", || t!("settings.projects.interface"), false).into_element(),
+                value("Ghostty", || t!("common.terminal"), true).into_element(),
                 value("russh", "SSH", true).into_element(),
-                value("JetBrains Mono", "字体 · OFL 1.1", true).into_element(),
-                value("Nerd Fonts", "图标字体", true).into_element(),
+                value("JetBrains Mono", || t!("settings.projects.font"), true).into_element(),
+                value("Nerd Fonts", || t!("settings.projects.icons"), true).into_element(),
             ]))
             .into_element(),
         Page::Safety => view()
             .child(group([
-                switch("打开 App 时需要面容 ID", || prefs::with(|p| p.locked), lock::toggle).into_element(),
+                switch("settings.locked", || prefs::with(|p| p.locked), lock::toggle).into_element(),
                 line(),
-                switch("切换 App 时隐藏内容", || prefs::with(|p| p.cover), || prefs::change(|p| p.cover = !p.cover)).into_element(),
+                switch("settings.cover", || prefs::with(|p| p.cover), || prefs::change(|p| p.cover = !p.cover)).into_element(),
             ]))
             .child(group([
-                value("密码和密钥", "只在这台 iPhone", false).into_element(),
-                value("电脑上的服务", "不需要安装", true).into_element(),
+                value(|| t!("settings.secrets"), || t!("settings.secrets.here"), false).into_element(),
+                value(|| t!("settings.service"), || t!("settings.service.none"), true).into_element(),
             ]))
-            .child(foot("密码和密钥保存在这台 iPhone 的钥匙串里。Comet 直接连你的电脑，不经过我们的服务器。"))
+            .child(foot("settings.safety.foot"))
             .into_element(),
     }
 }

@@ -1,0 +1,9 @@
+_version: 2
+
+# Pictures and files on their way to the computer.
+
+carry.too_large: { en: This file is too large. The limit is 20 MB., zh: 文件太大，最多 20 MB }
+carry.most: { en: "Up to %{n} at a time. The rest were left out.", zh: "一次最多 %{n} 个，后面的没有带上" }
+carry.left_out: { en: Folders and unreadable files were left out, zh: 文件夹和读不了的文件没有带上 }
+carry.failed: { en: Couldn’t upload it. Select it to try again., zh: 没有传上去，点它再传一次 }
+carry.failed.later: { en: Couldn’t upload it. Try again in a moment., zh: 没有传上去，稍后再试 }

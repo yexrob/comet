@@ -49,6 +49,8 @@ pub struct Encoder {
 unsafe impl Send for Encoder {}
 
 impl Encoder {
+    /// Pictures of another size are made to fit.
+    ///
     /// `out` is called once for each picture that [`encode`](Self::encode)
     /// took, in order, on a thread of the encoder's: with nothing when the
     /// encoder left it out, as it does when there are too few bits.

@@ -1,5 +1,6 @@
 //! Draws the screen: its picture where the page wants it, the pointer over
-//! it, and its colors, blurred, around it.
+//! it, and its colors, blurred, around it. Of a window it only draws the
+//! picture, and when another one shows it slides in while the last goes out.
 
 use std::{f32::consts::TAU, time::Duration};
 
@@ -8,13 +9,16 @@ use nsh_gpu::{GpuContext, GpuFrame, GpuRenderer, wgpu};
 
 use crate::{
     Glass, Place, Shown,
-    film::Film,
+    film::{Film, Picture},
     plane::{self, Planes},
+    room::Extent,
 };
 
 /// How many colors the blur behind the picture is made of.
 const GLOW: (u32, u32) = (5, 8);
 const RADIUS: f32 = 8.0;
+/// How long one slides in for another, in seconds.
+const SLIDE: f32 = 0.36;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
@@ -26,7 +30,7 @@ struct Uniforms {
     pointer: [f32; 4],
     film: f32,
     linear: f32,
-    rest: [f32; 2],
+    crop: [f32; 2],
 }
 
 pub struct Painter {
@@ -38,6 +42,26 @@ pub struct Painter {
     placed: bool,
     moving: bool,
     last: Duration,
+    /// The how manieth thing it is that shows.
+    turn: Option<u64>,
+    slide: Option<Slide>,
+}
+
+/// One window makes way for another.
+struct Slide {
+    /// What goes, as it was drawn last.
+    was: Option<(Uniforms, wgpu::Buffer, wgpu::BindGroup)>,
+    /// Where the other comes from: the left with -1, the right with 1.
+    side: f32,
+    /// In seconds.
+    since: f32,
+}
+
+impl Slide {
+    /// How far the new one is still away, in widths of the view.
+    fn left(&self) -> f32 {
+        self.side * (1.0 - (self.since / SLIDE).min(1.0)).powi(3)
+    }
 }
 
 impl Painter {
@@ -50,6 +74,8 @@ impl Painter {
             placed: false,
             moving: false,
             last: Duration::ZERO,
+            turn: None,
+            slide: None,
         }
     }
 
@@ -89,7 +115,7 @@ impl GpuRenderer for Painter {
     }
 
     fn animating(&self) -> bool {
-        self.moving
+        self.moving || self.slide.is_some()
     }
 
     fn render(&mut self, frame: &mut GpuFrame<'_>) {
@@ -97,39 +123,72 @@ impl GpuRenderer for Painter {
         if self.gpu.as_ref().is_none_or(|gpu| gpu.format != format) {
             self.gpu = Some(Gpu::new(frame.device(), frame.queue(), format));
         }
-        let (screen, to, now, pointer) = {
+        let (screen, to, mut now, pointer) = {
             let mut state = self.glass.0.lock().unwrap();
             (state.screen.clone(), state.to, std::mem::take(&mut state.now), state.pointer)
         };
         let time = frame.time();
         let dt = time.saturating_sub(self.last).as_secs_f32().min(0.05);
         self.last = time;
-        self.step(to, now, dt);
+        if let Some(slide) = &mut self.slide {
+            slide.since += dt;
+        }
+        self.slide.take_if(|slide| slide.since >= SLIDE);
 
         let (scale, wide, high) = (frame.scale(), frame.width() as f32, frame.height() as f32);
         let (device, queue) = (frame.device().clone(), frame.queue().clone());
-        let gpu = self.gpu.as_mut().expect("made above");
-        let mut uniforms = Uniforms { size: [wide, high], radius: RADIUS * scale, dark: 0.42, ..Default::default() };
+        let mut gpu = self.gpu.take().expect("made above");
+        let mut uniforms =
+            Uniforms { size: [wide, high], radius: RADIUS * scale, dark: 0.42, crop: [1.0; 2], ..Default::default() };
         let mut ready = false;
+        // It fits the phone, and there is nothing around it.
+        let mut alone = false;
         if let Some(screen) = screen {
-            // The size, and how many pixels a point of the computer's takes.
-            let (wide, high, point) = match screen {
+            // Which part of it the picture is, and how many of its pixels a
+            // point of the computer's takes.
+            let (left, top, wide, high, point) = match screen {
                 Shown::Pixels(screen) => {
                     let mut screen = screen.lock().unwrap();
                     ready = screen.updates > 0 && gpu.take(&device, &queue, &mut screen, time);
-                    (f32::from(screen.width), f32::from(screen.height), 1.0)
+                    let (wide, high) = (screen.width.into(), screen.height.into());
+                    self.step(to.place(Extent { wide, high, ..Extent::default() }), now, dt);
+                    (0.0, 0.0, wide, high, 1.0)
                 }
                 Shown::Film(film) => {
                     let film = film.lock().unwrap();
+                    if let was = self.turn.replace(film.turn)
+                        && was != Some(film.turn)
+                    {
+                        now = true;
+                        let gone = gpu.goes(&device);
+                        // On a new page there is nothing to slide away.
+                        self.slide = (film.side != 0 && was.is_some()).then(|| Slide { was: gone, side: film.side.into(), since: 0.0 });
+                    }
                     ready = gpu.take_film(&device, &queue, &film, time);
-                    uniforms.film = 1.0;
-                    uniforms.linear = f32::from(u8::from(format.is_srgb()));
-                    (film.width as f32, film.height as f32, film.width as f32 / film.points.0.max(1.0) as f32)
+                    self.step(to.place(film.shot.extent()), now, dt);
+                    alone = !film.shot.is_desktop();
+                    if matches!(film.shot.picture, Some(Picture::Film(_))) {
+                        uniforms.film = 1.0;
+                        uniforms.linear = f32::from(u8::from(format.is_srgb()));
+                    }
+                    let (wide, high) = (film.shot.width as f32, film.shot.height as f32);
+                    match film.shot.part {
+                        Some(part) => {
+                            let (across, down) = (gpu.picture.width() as f32, gpu.picture.height() as f32);
+                            uniforms.crop = [part.wide * part.dots / across, part.high * part.dots / down].map(|n| n.min(1.0));
+                            (part.x, part.y, part.wide, part.high, 1.0)
+                        }
+                        None => (0.0, 0.0, wide, high, wide / film.shot.points.0.max(1.0) as f32),
+                    }
                 }
             };
             let k = self.at.scale * scale;
-            let (x, y) = (self.at.x * scale, self.at.y * scale);
-            uniforms.picture = [x, y, wide * k, high * k];
+            let away = self.slide.as_ref().map_or(0.0, Slide::left) * uniforms.size[0];
+            let (x, y) = (self.at.x * scale + away, self.at.y * scale);
+            uniforms.picture = [x + left * k, y + top * k, wide * k, high * k];
+            if alone {
+                uniforms.radius = 0.0;
+            }
             // The pointer keeps a size that can be seen.
             let (w, h, hot) = gpu.arrow;
             let size = if gpu.own_arrow { (k * point).clamp(0.55 * scale, 1.6 * scale) } else { scale };
@@ -141,6 +200,16 @@ impl GpuRenderer for Painter {
             ];
         }
         queue.write_buffer(&gpu.uniforms, 0, bytemuck::bytes_of(&uniforms));
+        gpu.drawn = ready.then_some(uniforms);
+        // What goes leaves on the other side.
+        let going = self.slide.as_ref().and_then(|slide| {
+            let (mut last, buffer, bindings) = slide.was.clone()?;
+            last.size = uniforms.size;
+            last.picture[0] += (slide.left() - slide.side) * uniforms.size[0];
+            queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&last));
+            Some(bindings)
+        });
+        let ground = if alone { wgpu::Color::BLACK } else { wgpu::Color { r: 0.035, g: 0.039, b: 0.051, a: 1.0 } };
 
         let target = frame.target().clone();
         let mut pass = frame.encoder().begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -150,7 +219,7 @@ impl GpuRenderer for Painter {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.035, g: 0.039, b: 0.051, a: 1.0 }),
+                    load: wgpu::LoadOp::Clear(ground),
                     store: wgpu::StoreOp::Store,
                 },
             })],
@@ -159,13 +228,23 @@ impl GpuRenderer for Painter {
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        let [back, desk, arrow] = &gpu.pipelines;
+        if let Some(bindings) = &going {
+            pass.set_bind_group(0, bindings, &[]);
+            pass.set_pipeline(desk);
+            pass.draw(0..4, 0..1);
+        }
         if ready {
             pass.set_bind_group(0, &gpu.bindings, &[]);
-            for pipeline in &gpu.pipelines {
-                pass.set_pipeline(pipeline);
-                pass.draw(0..4, 0..1);
+            for (pipeline, only) in [(back, false), (desk, true), (arrow, false)] {
+                if only || !alone {
+                    pass.set_pipeline(pipeline);
+                    pass.draw(0..4, 0..1);
+                }
             }
         }
+        drop(pass);
+        self.gpu = Some(gpu);
     }
 }
 
@@ -192,6 +271,8 @@ struct Gpu {
     /// The pointer is the computer's own, in its pixels.
     own_arrow: bool,
     glowed: Option<Duration>,
+    /// What was drawn last.
+    drawn: Option<Uniforms>,
 }
 
 fn texture(device: &wgpu::Device, format: wgpu::TextureFormat, width: u32, height: u32) -> wgpu::Texture {
@@ -322,12 +403,7 @@ impl Gpu {
                 cache: None,
             })
         });
-        let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: size_of::<Uniforms>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let uniforms = uniforms(device);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
@@ -359,7 +435,21 @@ impl Gpu {
             arrow: (w as f32, h as f32, (0.0, 0.0)),
             own_arrow: false,
             glowed: None,
+            drawn: None,
         }
+    }
+
+    /// Something else is to show. Gives what shows now, to be drawn as it
+    /// goes.
+    fn goes(&mut self, device: &wgpu::Device) -> Option<(Uniforms, wgpu::Buffer, wgpu::BindGroup)> {
+        let last = self.drawn.take()?;
+        let buffer = std::mem::replace(&mut self.uniforms, uniforms(device));
+        let bindings = self.bound(device);
+        Some((last, buffer, std::mem::replace(&mut self.bindings, bindings)))
+    }
+
+    fn bound(&self, device: &wgpu::Device) -> wgpu::BindGroup {
+        bind(device, &self.layout, &self.uniforms, &self.sampler, [&self.picture, &self.pointer, &self.glow, &self.tint])
     }
 
     /// Takes over what changed. False for a screen the GPU cannot hold.
@@ -401,26 +491,38 @@ impl Gpu {
             upload(queue, &self.glow, &colors, GLOW.0, Rect { x: 0, y: 0, w: GLOW.0 as u16, h: GLOW.1 as u16 });
         }
         if again {
-            self.bindings =
-                bind(device, &self.layout, &self.uniforms, &self.sampler, [&self.picture, &self.pointer, &self.glow, &self.tint]);
+            self.bindings = self.bound(device);
         }
         true
     }
 
     /// The picture stays where the chip decoded it.
     fn take_film(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, film: &Film, time: Duration) -> bool {
-        let Some(image) = &film.image else { return false };
+        let Some(shot) = &film.shot.picture else { return false };
         let mut again = false;
         if self.generation != film.count {
-            let Some([light, tint]) = self.planes.as_ref().and_then(|p| p.of(device, image)) else { return false };
-            (self.picture, self.tint, self.generation) = (light, tint, film.count);
             again = true;
-            if self.glowed.is_none_or(|at| time.saturating_sub(at) > Duration::from_millis(500)) {
-                self.glowed = Some(time);
-                if let Some(colors) = plane::sample(image, glow) {
-                    upload(queue, &self.glow, &colors, GLOW.0, Rect { x: 0, y: 0, w: GLOW.0 as u16, h: GLOW.1 as u16 });
+            match shot {
+                Picture::Film(image) => {
+                    let Some([light, tint]) = self.planes.as_ref().and_then(|p| p.of(device, image)) else { return false };
+                    (self.picture, self.tint) = (light, tint);
+                    // Behind a window there is nothing to see.
+                    let due = self.glowed.is_none_or(|at| time.saturating_sub(at) > Duration::from_millis(500));
+                    if due && film.shot.is_desktop() {
+                        self.glowed = Some(time);
+                        if let Some(colors) = plane::sample(image, glow) {
+                            let whole = Rect { x: 0, y: 0, w: GLOW.0 as u16, h: GLOW.1 as u16 };
+                            upload(queue, &self.glow, &colors, GLOW.0, whole);
+                        }
+                    }
+                }
+                Picture::Still(still) => {
+                    self.picture = texture(device, self.pixels, still.width, still.height);
+                    let whole = Rect { x: 0, y: 0, w: still.width as u16, h: still.height as u16 };
+                    upload(queue, &self.picture, &still.pixels, still.width, whole);
                 }
             }
+            self.generation = film.count;
         }
         if let Some(look) = film.cursor.as_ref().filter(|_| self.looks != film.looks) {
             self.looks = film.looks;
@@ -430,11 +532,19 @@ impl Gpu {
             (self.arrow, self.own_arrow, again) = ((look.size.0, look.size.1, look.hot), true, true);
         }
         if again {
-            self.bindings =
-                bind(device, &self.layout, &self.uniforms, &self.sampler, [&self.picture, &self.pointer, &self.glow, &self.tint]);
+            self.bindings = self.bound(device);
         }
         true
     }
+}
+
+fn uniforms(device: &wgpu::Device) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: size_of::<Uniforms>() as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
 }
 
 fn bind(
@@ -505,7 +615,10 @@ fn glow(color: &dyn Fn(f32, f32) -> [u8; 3]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use super::*;
+    use crate::{drawn, film::Shot, still::Still};
 
     #[test]
     fn it_arrives_and_stops() {
@@ -526,6 +639,27 @@ mod tests {
         }
         assert!((40..200).contains(&frames), "{frames} frames");
         assert_eq!(painter.at, to);
+    }
+
+    /// Without round corners all of it was once taken for an edge.
+    #[test]
+    fn a_window_is_as_bright_as_it_is() {
+        let Some(gpu) = drawn::gpu() else { return };
+        let picture = Still { width: 4, height: 4, pixels: [200, 120, 40, 255].repeat(16) };
+        let picture = Some(Picture::Still(Arc::new(picture)));
+        for own in [true, false] {
+            let shot = Shot { width: 40, height: 80, points: (40.0, 80.0), own, picture: picture.clone(), ..Shot::default() };
+            let glass = Glass::default();
+            glass.show_film(Arc::new(Mutex::new(Film { shot, count: 1, ..Film::default() })));
+            glass.aim(Place { x: 10.0, y: 10.0, scale: 1.0 }, true);
+            let pixels = drawn::drawn(&gpu, &mut Painter::new(glass), (60, 100), 1.0, 0.0);
+            let at = |x: usize, y: usize| pixels[(y * 60 + x) * 4..][..3].to_vec();
+            assert_eq!(at(30, 50), [200, 120, 40], "in the middle, own: {own}");
+            assert_eq!(at(11, 50), [200, 120, 40], "at its edge, own: {own}");
+            if own {
+                assert_eq!((at(10, 10), at(5, 50)), (vec![200, 120, 40], vec![0, 0, 0]), "in its corner, and beside it");
+            }
+        }
     }
 
     #[test]

@@ -55,17 +55,24 @@ mod ios {
     use tokio::sync::oneshot;
 
     use super::Scan;
+    use crate::words::t;
 
     pub async fn scan() -> Scan {
         if !allowed().await {
             return Scan::NotAllowed;
         }
+        let words = Words {
+            title: t!("scan.title"),
+            hint: t!("scan.hint"),
+            wrong: t!("common.not_a_code"),
+            cancel: t!("common.cancel"),
+        };
         let (tell, told) = oneshot::channel();
         run_on_main_thread(move || {
             let Some(mtm) = MainThreadMarker::new() else { return };
             let Some(over) = nsh_platform_ios::presenting_controller(mtm) else { return };
             let Some(session) = session() else { return };
-            let page = Page::new(mtm, session, tell);
+            let page = Page::new(mtm, session, tell, words);
             page.setModalPresentationStyle(UIModalPresentationStyle::PageSheet);
             over.presentViewController_animated_completion(&page, true, None);
         });
@@ -113,11 +120,20 @@ mod ios {
         }
     }
 
+    /// What the page says: `t!` does not work on its thread.
+    struct Words {
+        title: String,
+        hint: String,
+        wrong: String,
+        cancel: String,
+    }
+
     struct Holds {
         session: Retained<AVCaptureSession>,
         preview: RefCell<Option<Retained<AVCaptureVideoPreviewLayer>>>,
         tell: Cell<Option<oneshot::Sender<Scan>>>,
         hint: RefCell<Option<Retained<UILabel>>>,
+        words: Words,
     }
 
     define_class!(
@@ -167,7 +183,7 @@ mod ios {
                     let text = text.to_string();
                     if !text.starts_with("comet://pair?") {
                         if let Some(hint) = &*self.ivars().hint.borrow() {
-                            hint.setText(Some(&NSString::from_str("这不是 Comet 的二维码")));
+                            hint.setText(Some(&NSString::from_str(&self.ivars().words.wrong)));
                         }
                         continue;
                     }
@@ -185,12 +201,13 @@ mod ios {
     unsafe impl Send for Any {}
 
     impl Page {
-        fn new(mtm: MainThreadMarker, session: Retained<AVCaptureSession>, tell: oneshot::Sender<Scan>) -> Retained<Self> {
+        fn new(mtm: MainThreadMarker, session: Retained<AVCaptureSession>, tell: oneshot::Sender<Scan>, words: Words) -> Retained<Self> {
             let this = Self::alloc(mtm).set_ivars(Holds {
                 session,
                 preview: RefCell::default(),
                 tell: Cell::new(Some(tell)),
                 hint: RefCell::default(),
+                words,
             });
             // SAFETY: the controller's own start.
             unsafe { msg_send![super(this), init] }
@@ -251,8 +268,9 @@ mod ios {
                 view.addSubview(&label);
                 label
             };
-            label("扫描电脑上的二维码", 34.0, 20.0, true);
-            let hint = label("点电脑菜单栏里的 Comet 图标，就能看到它", 66.0, 14.0, false);
+            let words = &self.ivars().words;
+            label(&words.title, 34.0, 20.0, true);
+            let hint = label(&words.hint, 66.0, 14.0, false);
             *self.ivars().hint.borrow_mut() = Some(hint);
             // A frame to aim with.
             let side = (bounds.size.width * 0.66).min(300.0);
@@ -272,7 +290,7 @@ mod ios {
             );
             view.addSubview(&frame);
             let shut = UIButton::buttonWithType(UIButtonType::System, mtm);
-            shut.setTitle_forState(Some(&NSString::from_str("取消")), UIControlState::Normal);
+            shut.setTitle_forState(Some(&NSString::from_str(&words.cancel)), UIControlState::Normal);
             shut.setTitleColor_forState(Some(&UIColor::whiteColor()), UIControlState::Normal);
             shut.setFrame(CGRect::new(
                 CGPoint { x: (bounds.size.width - 120.0) / 2.0, y: bounds.size.height - 110.0 },

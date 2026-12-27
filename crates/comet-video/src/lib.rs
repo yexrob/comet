@@ -102,8 +102,8 @@ mod tests {
     };
 
     use objc2_core_video::{
-        CVPixelBufferCreate, CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferLockBaseAddress,
-        CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress, kCVPixelBufferIOSurfacePropertiesKey,
+        CVPixelBufferCreate, CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferGetWidth,
+        CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress, kCVPixelBufferIOSurfacePropertiesKey,
         kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
     };
 
@@ -146,11 +146,15 @@ mod tests {
     }
 
     fn told(image: &Image) -> u8 {
+        told_at(image, (600, 30))
+    }
+
+    fn told_at(image: &Image, (x, y): (usize, usize)) -> u8 {
         // SAFETY: locked for reading while it is read.
         unsafe {
             CVPixelBufferLockBaseAddress(&image.0, CVPixelBufferLockFlags::ReadOnly);
             let row = CVPixelBufferGetBytesPerRowOfPlane(&image.0, 0);
-            let y = *CVPixelBufferGetBaseAddressOfPlane(&image.0, 0).cast::<u8>().add(30 * row + 600);
+            let y = *CVPixelBufferGetBaseAddressOfPlane(&image.0, 0).cast::<u8>().add(y * row + x);
             CVPixelBufferUnlockBaseAddress(&image.0, CVPixelBufferLockFlags::ReadOnly);
             y
         }
@@ -197,6 +201,33 @@ mod tests {
         }
         took.sort();
         println!("a key picture has {key} bytes, the one after the loss {after}; there and back in {:?}", took[took.len() / 2]);
+    }
+
+    /// While much moves smaller pictures go out, and then whole ones again.
+    #[test]
+    fn two_sizes_take_turns_without_starting_over() {
+        let mut layers = [SIZE, (SIZE.0 / 2, SIZE.1 / 2)].map(|(wide, high)| {
+            let ((out, encoded), (done, decoded)) = (channel(), channel());
+            let encoder = Encoder::new(wide, high, 60, move |e| drop(out.send(e.expect("none is left out")))).unwrap();
+            encoder.set_rate(10_000_000);
+            (wide, encoder, encoded, Decoder::new(move |id, image| drop(done.send((id, image)))), decoded)
+        });
+        let mut keys = 0;
+        for n in 0..40 {
+            let (wide, encoder, encoded, decoder, decoded) = &mut layers[n as usize / 5 % 2];
+            encoder.encode(&drawn(n), if n % 5 == 0 { Need::Fresh } else { Need::Next }, n).unwrap();
+            let picture = next(encoded);
+            keys += u32::from(picture.key);
+            decoder.decode(&picture.data, n).unwrap();
+            let image = next(decoded).1.expect("it decodes");
+            assert_eq!(CVPixelBufferGetWidth(&image.0) as u32, *wide);
+            let light = told_at(&image, (*wide as usize / 2, 15));
+            assert!(light.abs_diff(level(n)) < 12, "{n}: {light} is not {}", level(n));
+            if let Some(token) = picture.token {
+                encoder.has(token);
+            }
+        }
+        assert_eq!(keys, 2, "one for each size");
     }
 
     #[test]

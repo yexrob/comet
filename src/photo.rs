@@ -21,6 +21,7 @@ use crate::{
     pane::Open,
     store::{self, network},
     ui::*,
+    words::t,
 };
 
 /// The largest that is fetched to be shown small.
@@ -94,22 +95,22 @@ pub fn copy(computer: &str, pic: Pic) {
         // Those that other apps here take.
         let kinds = if on_mac() { &["png", "jpeg", "gif", "webp"][..] } else { &["png", "jpeg", "gif"] };
         if !kinds.iter().any(|k| data.starts_with(&format!("data:image/{k};"))) {
-            return store::notice("这种格式的图片还不能复制");
+            return store::notice(t!("picture.no_copy"));
         }
         set_clipboard_image(data.to_string());
         buzz();
-        store::notice("已复制图片");
+        store::notice(t!("picture.copied"));
     };
     if let Some(data) = known(&key) {
         return give(data);
     }
-    let Some(host) = store::host(computer) else { return store::notice("电脑没有连接") };
+    let Some(host) = store::host(computer) else { return store::notice(t!("common.computer_away")) };
     store::owned(async move {
         let pic = key.1.clone();
         match network(async move { host.picture(&pic, MOST).await }).await {
-            Some(Ok(bytes)) if format_of(&bytes).is_none() => store::notice("这种格式的图片还不能复制"),
+            Some(Ok(bytes)) if format_of(&bytes).is_none() => store::notice(t!("picture.no_copy")),
             Some(Ok(bytes)) => give(address(&bytes)),
-            _ => store::notice("没有复制成，图片不在了或太大"),
+            _ => store::notice(t!("picture.not_copied")),
         }
     });
 }
@@ -160,17 +161,18 @@ pub fn photos(open: &Open, pics: &[Pic], end: bool) -> impl IntoElement + use<> 
             view().flex_row().flex_wrap().gap(px(6.0)).when(end, |v| v.justify_end()).child(tiles)
         }))
         .child(others)
-        .child((unseen > 0).then(|| text(format!("{unseen} 张图片")).text_size(px(13.0)).text_color(INK2)))
+        .child((unseen > 0).then(|| text(move || crate::words::count("picture.unseen", unseen)).text_size(px(13.0)).text_color(INK2)))
 }
 
 /// A file by its name; a tap opens it.
 fn other(open: &Open, path: &str) -> impl IntoElement + use<> {
     let (from, file) = (open.clone(), Artifact::file(path, ""));
     let name = path.rsplit('/').next().unwrap_or_default().to_owned();
-    slip(&name, kind_of(&name))
+    let kind = name.clone();
+    slip(&name, move || kind_of(&kind))
         .bg(WELL)
         .role(AccessibilityRole::Button)
-        .label(format!("打开 {name}"))
+        .label(move || t!("picture.open", name = name))
         .active(|s| s.opacity(0.75))
         .on_press(move || artifact::show(&from, file.clone()))
 }
@@ -179,12 +181,12 @@ fn other(open: &Open, path: &str) -> impl IntoElement + use<> {
 fn kind_of(name: &str) -> String {
     match name.rsplit_once('.') {
         Some((_, end)) if !end.is_empty() && end.len() <= 6 => end.to_uppercase(),
-        _ => "文件".to_owned(),
+        _ => t!("common.file"),
     }
 }
 
 /// How a file that is no picture looks: its sign, its name, and a word more.
-fn slip(name: &str, more: String) -> View {
+fn slip(name: &str, more: impl IntoReactive<SharedString>) -> View {
     let glyph = artifact::glyph(&Artifact::file(name, ""));
     view()
         .flex_row()
@@ -264,10 +266,10 @@ fn tile(open: &Open, pic: Pic, alone: bool) -> impl IntoElement + use<> {
         Rc::new(move || {
             let (from, pic) = (from.clone(), pic.clone());
             spawn(async move {
-                let Some(host) = store::host(&from.computer) else { return store::notice("电脑没有连接") };
+                let Some(host) = store::host(&from.computer) else { return store::notice(t!("common.computer_away")) };
                 match network(async move { host.picture_file(&pic).await }).await {
                     Some(Ok(path)) => artifact::show(&from, Artifact::file(&path, "")),
-                    _ => store::notice("图片不在了，或没有权限读取"),
+                    _ => store::notice(t!("picture.gone")),
                 }
             });
         })
@@ -284,7 +286,7 @@ fn tile(open: &Open, pic: Pic, alone: bool) -> impl IntoElement + use<> {
         .items_center()
         .justify_center()
         .role(AccessibilityRole::Button)
-        .label("看图片")
+        .label(|| t!("picture.view"))
         .active(|s| s.opacity(0.75))
         .on_press(move || look())
         .child(dynamic(move || match (shown.get(), failed.get()) {
@@ -311,14 +313,14 @@ fn tile(open: &Open, pic: Pic, alone: bool) -> impl IntoElement + use<> {
             .on_context_menu(move |_: &ContextMenuEvent| {
                 let (opens, computer, pic) = (opens.clone(), computer.clone(), pic.clone());
                 drop(popup_menu(vec![
-                    MenuItem::new("复制图片").symbol("doc.on.doc").on_select(move || copy(&computer, pic.clone())),
-                    MenuItem::new("打开").symbol("arrow.up.left.and.arrow.down.right").on_select(move || opens()),
+                    MenuItem::new(t!("common.copy_image")).symbol("doc.on.doc").on_select(move || copy(&computer, pic.clone())),
+                    MenuItem::new(t!("common.open")).symbol("arrow.up.left.and.arrow.down.right").on_select(move || opens()),
                 ]));
             })
             .into_element();
     }
     context_menu()
-        .items(vec![MenuButtonItem::new("copy", "复制图片").icon("doc.on.doc"), MenuButtonItem::new("open", "打开").icon("arrow.up.left.and.arrow.down.right")])
+        .items(|| vec![MenuButtonItem::new("copy", t!("common.copy_image")).icon("doc.on.doc"), MenuButtonItem::new("open", t!("common.open")).icon("arrow.up.left.and.arrow.down.right")])
         .on_select(move |what: &SharedString| match &**what {
             "copy" => copy(&computer, pic.clone()),
             _ => opens(),
@@ -399,11 +401,11 @@ fn waits(one: ReadSignal<Tile>, carry: Carry) -> impl IntoElement {
                             .child(small(data).opacity(0.4))
                             .child(view().absolute().inset_0().items_center().justify_center().child(mark))
                     }
-                    None => tag(&file.name, if failed { "没传上去，点一下重传" } else { "正在传…" }.into()),
+                    None => tag(&file.name, t!(if failed { "picture.failed" } else { "picture.going" })),
                 };
                 if failed {
                     let carry = carry.clone();
-                    looks.role(AccessibilityRole::Button).label("重新上传").on_press(move || carry.again(id)).into_element()
+                    looks.role(AccessibilityRole::Button).label(|| t!("picture.again")).on_press(move || carry.again(id)).into_element()
                 } else {
                     looks.into_element()
                 }
@@ -423,11 +425,11 @@ fn waits(one: ReadSignal<Tile>, carry: Carry) -> impl IntoElement {
             .hit_slop(EdgeInsets::all(px(11.0)))
             .role(AccessibilityRole::Button)
             .label(move || {
-                one.with(|one| match one {
-                    Tile::There(Sent { data: Some(_), .. }) => "去掉这张图片",
-                    Tile::There(_) => "去掉这个文件",
-                    Tile::Going(_) => "取消上传",
-                })
+                t!(one.with(|one| match one {
+                    Tile::There(Sent { data: Some(_), .. }) => "picture.remove",
+                    Tile::There(_) => "picture.remove.file",
+                    Tile::Going(_) => "picture.cancel",
+                }))
             })
             .on_press(move || {
                 going.update(|all| all.retain(|g| g.id != id));

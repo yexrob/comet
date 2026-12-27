@@ -1,0 +1,16 @@
+_version: 2
+
+store.failed: { en: "Couldn’t do that: %{why}", zh: "没有做成：%{why}" }
+store.closed.tab: { en: Tab closed, zh: 已关闭标签 }
+store.closed.split: { en: Split closed, zh: 已关闭分屏 }
+store.still_open: { en: Couldn’t close it. It’s still running., zh: 没有关掉，它还在运行 }
+
+# An agent waits, or is done, while the person looks at something else.
+store.asks: { en: "%{name} needs approval", zh: "%{name} 等你批准" }
+store.done: { en: "%{name} is done", zh: "%{name} 做完了" }
+
+# Said after “Couldn’t save to the keychain: ”.
+store.no_password: { en: the saved password wasn’t found, zh: 没有找到保存的密码 }
+store.own_link:
+  en: This link is from this Mac, which is already in your list. To connect another Mac, copy the link there.
+  zh: 这是这台 Mac 自己的链接，它已经在列表里了。要连别的 Mac，请在那台上复制

@@ -1,0 +1,5 @@
+_version: 2
+
+# Above the picture of the camera, one line each.
+scan.title: { en: Scan the code on your computer, zh: 扫描电脑上的二维码 }
+scan.hint: { en: Click Comet in your Mac’s menu bar to see it, zh: 点电脑菜单栏里的 Comet 图标，就能看到它 }

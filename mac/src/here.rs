@@ -8,7 +8,10 @@ use std::{
 };
 
 use comet_host::{
-    desk::{self, Awake, Meter},
+    desk::{
+        self, Awake, Meter, What,
+        errand::{self, Errands, Failed},
+    },
     keeper::{self, Desk, Keeper, State},
 };
 use nsh_core::prelude::*;
@@ -27,17 +30,21 @@ static NETWORK: LazyLock<Runtime> = LazyLock::new(|| Runtime::new().expect("a ru
 struct Choices {
     awake: bool,
     paused: bool,
+    /// What is run before windows are moved, and once they are back.
+    before: String,
+    after: String,
 }
 
 impl Default for Choices {
     fn default() -> Self {
-        Self { awake: true, paused: false }
+        Self { awake: true, paused: false, before: String::new(), after: String::new() }
     }
 }
 
-/// How the way to the phone that sees the screen is.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+/// What the phone sees, and how the way to it is.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Flow {
+    pub what: What,
     pub size: (u32, u32),
     pub late: Duration,
     pub fps: u32,
@@ -53,6 +60,8 @@ pub struct Here {
     pub abroad: Signal<bool>,
     pub flow: Signal<Flow>,
     pub awake: Signal<bool>,
+    pub errands: Signal<Errands>,
+    pub failed: Signal<Option<Failed>>,
     /// Why nobody can get in.
     pub broken: Signal<Option<String>>,
     keeper: Stored<Option<Keeper>>,
@@ -103,11 +112,17 @@ impl Here {
                 Box::pin(desk::show(link, ask, pipe, Arc::new(desk::Screen), Box::new(desk::Mac::default()), paste, meter))
             })
         };
+        if DEMO.is_none() {
+            comet_host::spare::put(&folder().join("tools"));
+        }
+        let choices = chosen();
+        let errands = Errands { before: choices.before.clone(), after: choices.after.clone() };
+        // Before a phone can be here.
+        errand::start(&folder(), errands.clone());
         let opened = {
             let _on = NETWORK.enter();
             Keeper::open(&folder().join("host.json"), &name(), Some(screen))
         };
-        let choices = chosen();
         let (keeper, broken) = match opened {
             Ok(keeper) => (Some(keeper), None),
             Err(fault) => (None, Some(fault.to_string())),
@@ -122,6 +137,8 @@ impl Here {
             abroad: signal(false),
             flow: signal(Flow::default()),
             awake: signal(choices.awake),
+            errands: signal(errands),
+            failed: signal(None),
             broken: signal(broken),
             keeper: stored(keeper.clone()),
             meter: stored(meter.clone()),
@@ -163,6 +180,7 @@ impl Here {
                 let now = meter.sent();
                 let who = self.state.with_untracked(|s| s.watching.clone());
                 let flow = who.map_or(Flow::default(), |who| Flow {
+                    what: meter.what(),
                     size: meter.size(),
                     late: keeper.way(&who).map_or(Duration::ZERO, |w| w.0),
                     fps: (now.0 - last.0) as u32,
@@ -184,6 +202,10 @@ impl Here {
             }
         };
         put(self.abroad, keeper::addresses().iter().any(|a| matches!(a, std::net::IpAddr::V4(a) if a.octets()[0] == 100 && a.octets()[1] & 0xC0 == 64)));
+        let failed = errand::failed();
+        if self.failed.with_untracked(|known| *known != failed) {
+            self.failed.set(failed);
+        }
         if DEMO.is_none() {
             put(self.may_see, desk::may_see());
             put(self.may_touch, desk::may_touch());
@@ -261,6 +283,13 @@ impl Here {
         self.keeper.with(|k| k.as_ref().and_then(|k| k.way(key)))
     }
 
+    pub fn runs(self, errands: Errands) {
+        errand::set(errands.clone());
+        choose(|c| (c.before, c.after) = (errands.before.clone(), errands.after.clone()));
+        self.errands.set(errands);
+        self.failed.set(None);
+    }
+
     pub fn stay_awake(self, on: bool) {
         self.awake.set(on);
         choose(|c| c.awake = on);
@@ -277,7 +306,7 @@ pub fn browse(what: &str) {
 mod demo {
     use std::{sync::Arc, time::Duration};
 
-    use comet_host::desk::Meter;
+    use comet_host::desk::{Meter, What};
     use comet_link::{
         identity::Identity,
         invite::Invite,
@@ -294,7 +323,7 @@ mod demo {
             let hello = Hello { version: VERSION, device: "我的 iPhone".into(), secret: Some(invite.secret) };
             let Ok((link, _)) = Link::connect(&invite.peer, &Identity::new(), &hello).await else { return };
             sleep(Duration::from_secs(3)).await;
-            let ask = DeskAsk { longest: 2560, fps: 60, display: None };
+            let ask = DeskAsk { longest: 2560, fps: 60, ..DeskAsk::default() };
             let Ok(_seen) = Viewer::open(&link, &ask).await else { return };
             link.closed().await;
         });
@@ -302,6 +331,7 @@ mod demo {
 
     pub async fn screen(meter: Arc<Meter>, _pipe: Pipe) {
         meter.shows((2560, 1600));
+        meter.sees(What::Display);
         let show = async {
             loop {
                 meter.add(12_900);

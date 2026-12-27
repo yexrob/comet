@@ -11,18 +11,21 @@ use std::{
 };
 
 use comet_core::{
-    AgentState, Session,
+    AgentState, Fault, Session,
     PaneRef, Source,
     artifact::{Artifact, Place},
     host::{Host, HostState, Paired, Phase, Way},
     ssh::{Auth, Target},
 };
 use comet_link::{identity::Identity, invite::Invite, wire::Peer};
-use nsh_core::prelude::*;
+use nsh_core::{
+    platform::{Lifecycle, NetworkKind},
+    prelude::*,
+};
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 
-use crate::prefs;
+use crate::{prefs, words::t};
 
 /// The network runs beside the interface, never on its thread.
 static NETWORK: LazyLock<Runtime> = LazyLock::new(|| {
@@ -82,6 +85,11 @@ impl Computer {
     pub fn icon(&self) -> String {
         if self.icon.is_empty() { "laptop".to_owned() } else { self.icon.clone() }
     }
+
+    /// This Mac is saved without a name until the person gives it one.
+    pub fn shown_name(&self) -> String {
+        if is_here(&self.id) && (self.name.is_empty() || self.name == MINE) { t!("common.this_mac") } else { self.name.clone() }
+    }
 }
 
 #[derive(Clone)]
@@ -95,10 +103,10 @@ impl Live {
     /// Its own name, where the person gave it none.
     pub fn shown_name(&self) -> String {
         let own = self.state.offer.hostname.trim_end_matches(".local");
-        if self.computer.name == self.computer.address && !own.is_empty() {
+        if !is_here(&self.computer.id) && self.computer.name == self.computer.address && !own.is_empty() {
             own.to_owned()
         } else {
-            self.computer.name.clone()
+            self.computer.shown_name()
         }
     }
 
@@ -137,8 +145,10 @@ pub fn is_here(id: &str) -> bool {
 pub enum Route {
     /// A tab, at one of its panes.
     Pane { computer: String, at: PaneRef },
-    /// The computer's screen.
+    /// The computer's screen: what there is to look at there.
     Desk { computer: String },
+    /// One of its windows, or its whole desktop, over that.
+    Look { computer: String },
 }
 
 /// Something an agent made that is open: one more pane of the tab it came
@@ -300,7 +310,7 @@ fn ask<T: Send + 'static, F: Future<Output = comet_core::Result<T>> + Send + 'st
     owned(async move {
         match done.await {
             Some(Ok(answer)) => then(answer),
-            Some(Err(fault)) => notice(format!("没有做成：{fault}")),
+            Some(Err(fault)) => notice(t!("store.failed", why = fault)),
             None => {}
         }
         host.refresh();
@@ -415,8 +425,8 @@ fn close(id: &str, at: &PaneRef, whole: bool) {
             show_again(&id);
         }
     };
-    let line = if whole { "已关闭标签" } else { "已关闭分屏" };
-    offer(line, "撤销", back.clone());
+    let line = t!(if whole { "store.closed.tab" } else { "store.closed.split" });
+    offer(line, "common.undo", back.clone());
     owned(async move {
         timer(REGRET).await;
         if !store().with_untracked(|s| s.gone.get(&id).is_some_and(|all| all.contains(&gone))) {
@@ -431,7 +441,7 @@ fn close(id: &str, at: &PaneRef, whole: bool) {
         })
         .await;
         if !matches!(done, Some(Ok(()))) {
-            notice("没有关掉，它还在运行");
+            notice(t!("store.still_open"));
             return back();
         }
         // The list without it is on its way.
@@ -561,8 +571,8 @@ fn tell(id: &str, old: &HostState, new: &HostState) {
                 .and_then(|(_, p)| p.agent.as_ref())
                 .map(|a| a.state);
             let what = match agent.state {
-                AgentState::Blocked if asks && before != Some(AgentState::Blocked) => "等你批准",
-                AgentState::Done if done && before == Some(AgentState::Working) => "做完了",
+                AgentState::Blocked if asks && before != Some(AgentState::Blocked) => "store.asks",
+                AgentState::Done if done && before == Some(AgentState::Working) => "store.done",
                 _ => continue,
             };
             let at = PaneRef {
@@ -581,7 +591,7 @@ fn tell(id: &str, old: &HostState, new: &HostState) {
             if !front {
                 let name = if pane.title.is_empty() { agent.name.clone() } else { pane.title.clone() };
                 let id = id.to_owned();
-                offer(format!("{name} {what}"), "查看", move || {
+                offer(t!(what, name = name), "common.view", move || {
                     push(Route::Pane { computer: id.clone(), at: at.clone() });
                 });
             }
@@ -621,6 +631,11 @@ pub fn routes() -> Vec<(u32, Route)> {
     store().with(|s| s.routes.clone())
 }
 
+/// The same, for whoever does not follow them.
+pub fn routes_now() -> Vec<(u32, Route)> {
+    store().with_untracked(|s| s.routes.clone())
+}
+
 pub fn push(route: Route) {
     let aside = untracked(crate::ui::sided);
     store().update(|s| {
@@ -632,6 +647,26 @@ pub fn push(route: Route) {
             }
             s.next += 1;
             s.routes.push((s.next, route));
+        }
+    });
+}
+
+/// Opens a page that belongs to the one below it.
+pub fn push_over(route: Route) {
+    store().update(|s| {
+        if s.routes.last().is_some_and(|(_, last)| *last != route) {
+            s.next += 1;
+            s.routes.push((s.next, route));
+        }
+    });
+}
+
+/// Closes a computer's screen, whatever is looked at there.
+pub fn leave_desk(computer: &str) {
+    store().update(|s| {
+        let is_desk = |route: &Route| matches!(route, Route::Desk { computer: on } | Route::Look { computer: on } if on == computer);
+        while s.routes.last().is_some_and(|(_, last)| is_desk(last)) {
+            s.routes.pop();
         }
     });
 }
@@ -711,6 +746,19 @@ pub fn rooted<T>(make: impl FnOnce() -> T) -> T {
     }
 }
 
+/// Runs what may block, away from the main thread.
+pub async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    NETWORK.spawn_blocking(work).await.ok()
+}
+
+/// There may be a new way to those that were not found.
+pub fn look_again() {
+    let lost = store().with_untracked(|s| {
+        s.computers.iter().filter(|c| c.state.phase != Phase::Online).map(|c| c.computer.id.clone()).collect::<Vec<_>>()
+    });
+    lost.iter().for_each(|id| retry(id));
+}
+
 pub fn owned(task: impl Future<Output = ()> + 'static) {
     match APP.get() {
         Some(app) => drop(app.run(|| spawn(task))),
@@ -718,12 +766,13 @@ pub fn owned(task: impl Future<Output = ()> + 'static) {
     }
 }
 
-const MINE: &str = "这台 Mac";
+/// What this Mac was saved as when the app spoke Chinese only.
+const MINE: &str = "\u{8fd9}\u{53f0} Mac";
 
 fn this_mac() -> Computer {
     Computer {
         id: HERE.into(),
-        name: MINE.into(),
+        name: String::new(),
         address: String::new(),
         port: 0,
         user: String::new(),
@@ -736,6 +785,7 @@ fn this_mac() -> Computer {
 /// Connects to the saved computers. Call once, from the root.
 pub fn start() {
     APP.set(Some(Owner::current()));
+    stay_in_touch();
     #[cfg(debug_assertions)]
     if std::env::var_os("COMET_DEMO_PAIR").is_some() {
         return;
@@ -767,7 +817,7 @@ pub fn start() {
                 return rest(Computer { id: "demo-2".into(), name: "MacBook Air".into(), icon: String::new(), ..computer });
             }
             if std::env::var_os("COMET_DEMO_HERE").is_some() {
-                connect(Computer { id: HERE.into(), name: MINE.into(), icon: String::new(), ..computer.clone() }, Some(Auth::Key(key.clone())));
+                connect(Computer { id: HERE.into(), name: String::new(), icon: String::new(), ..computer.clone() }, Some(Auth::Key(key.clone())));
             }
             connect(computer, Some(Auth::Key(key)));
         }
@@ -781,6 +831,29 @@ pub fn start() {
         rest(own.unwrap_or_else(this_mac));
     }
     saved.into_iter().for_each(rest);
+}
+
+/// Back in front, awake, or on another network: the connections are looked at
+/// now. Each would find out by itself, but only after seconds.
+fn stay_in_touch() {
+    let seen = stored(None);
+    effect(move || {
+        let now = (nsh_core::element::network().kind, wake_count(), lifecycle() == Lifecycle::Background);
+        let before = seen.with(|s| s.replace(now));
+        if before.is_none_or(|before| before == now) || now.0 == NetworkKind::None || now.2 {
+            return;
+        }
+        spawn(async {
+            let on = store().with_untracked(|s| s.computers.iter().map(|c| (c.computer.id.clone(), c.state.phase.clone())).collect::<Vec<_>>());
+            for (id, phase) in on {
+                match phase {
+                    // Nothing was wrong with it but the way.
+                    Phase::Failed(Fault::Unreachable(_) | Fault::Lost) | Phase::Online | Phase::Reconnecting(_) | Phase::Connecting => retry(&id),
+                    Phase::Failed(_) | Phase::Confirm { .. } | Phase::Off => {}
+                }
+            }
+        });
+    });
 }
 
 #[cfg(debug_assertions)]
@@ -828,7 +901,7 @@ pub fn put(computer: Computer, auth: Option<Auth>) -> Result<(), String> {
             crate::keychain::write(&computer.id, &auth)?;
             auth
         }
-        None => crate::keychain::read(&computer.id).ok_or("没有找到保存的密码")?,
+        None => crate::keychain::read(&computer.id).ok_or_else(|| t!("store.no_password"))?,
     };
     let id = computer.id.clone();
     connect(computer, Some(auth));
@@ -841,7 +914,7 @@ pub fn put(computer: Computer, auth: Option<Auth>) -> Result<(), String> {
 /// whether it is a new one.
 pub fn pair(invite: Invite) -> Result<(String, bool), String> {
     if OWN.with(|o| o.borrow().as_ref() == Some(&invite.peer.key)) {
-        return Err("这是这台 Mac 自己的链接，它已经在列表里了。要连别的 Mac，请在那台上复制".into());
+        return Err(t!("store.own_link"));
     }
     let known = store().with_untracked(|s| {
         s.computers.iter().find(|c| c.computer.peer.as_ref().is_some_and(|p| p.key == invite.peer.key)).map(|c| c.computer.clone())
@@ -861,7 +934,7 @@ pub fn pair(invite: Invite) -> Result<(String, bool), String> {
         },
     };
     let id = computer.id.clone();
-    identity().map_err(|why| format!("无法存进钥匙串：{why}"))?;
+    identity().map_err(|why| t!("common.keychain_full", why = why))?;
     link(computer, None, Some(invite.secret));
     turn_to(&id);
     save();
@@ -1063,5 +1136,16 @@ mod tests {
         assert!(!hear(AgentState::Working, "4", false, false));
         assert!(!hear(AgentState::Done, "5", false, false));
         assert!(seen.contains_key("other/Rex/a/1"), "other computers are left alone");
+    }
+
+    #[test]
+    fn this_mac_is_called_so_until_it_has_a_name() {
+        let shown = |name: &str| {
+            let mut state = HostState::default();
+            state.offer.hostname = "studio.local".into();
+            Live { computer: Computer { name: name.into(), ..this_mac() }, host: Host::off(), state }.shown_name()
+        };
+        assert_eq!([shown(""), shown("这台 Mac"), shown("Studio")], ["这台 Mac", "这台 Mac", "Studio"]);
+        crate::words::tests::speaking("en", || assert_eq!([shown(""), shown("这台 Mac")], ["This Mac", "This Mac"]));
     }
 }

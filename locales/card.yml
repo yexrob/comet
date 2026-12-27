@@ -1,0 +1,85 @@
+_version: 2
+
+# Adding a computer that runs Comet: its code is scanned, on a Mac its link pasted.
+card.hint:
+  en: Pair once to see its terminals, conversations and screen here.
+  zh: 配对一次，终端、对话和屏幕就都连上了。
+card.scan.1: { en: Open Comet on your Mac, zh: 在 Mac 上打开 Comet }
+card.scan.2: { en: Click Comet in the menu bar and follow the steps, zh: 点菜单栏里的 Comet，按提示操作 }
+card.scan.3: { en: Scan the code with this iPhone, zh: 用这台 iPhone 扫它 }
+card.paste.1: { en: Open Comet on the other Mac, zh: 在另一台 Mac 上打开 Comet }
+card.paste.2:
+  en: Click Comet in the menu bar, then “Pair a new device”, and copy the link
+  zh: 点菜单栏里的 Comet，再点“配对新设备”，复制链接
+card.paste.3:
+  en: Send the link to this Mac, copy it, then click the button below
+  zh: 把链接发到这台 Mac，复制后点下面的按钮
+card.scan: { en: Scan to pair, zh: 扫码配对 }
+card.paste: { en: Paste pairing link, zh: 粘贴配对链接 }
+card.no_link:
+  en: There’s no pairing link on the clipboard. Click “Copy link” in Comet on the Mac you want to add.
+  zh: 剪贴板里没有配对链接。先在那台 Mac 的 Comet 里点“复制链接”
+card.no_camera: { en: "In Settings, allow Comet to use the camera. Then try again.", zh: 在“设置”里允许 Comet 使用相机，再试一次 }
+card.by_ssh: { en: "Comet not installed? Connect with SSH", zh: 没有装 Comet？用 SSH 连接 }
+card.back: { en: Back to pairing, zh: 返回扫码 }
+
+# A code or a link that came from outside. The name of the computer is below the question.
+card.pair: { en: "Pair with this computer?", zh: 配对这台电脑？ }
+card.pair.link: { en: Make sure this link comes from your own computer., zh: 请确认这个链接来自你自己的电脑。 }
+card.pair.code:
+  en: Continue only if this code or link comes from your own computer.
+  zh: 只在这个二维码或链接来自你自己的电脑时继续。
+
+# What can be changed of a computer.
+card.mine:
+  en: This is the Mac you’re using. No need to pair it or turn on Remote Login.
+  zh: 就是你现在用的这台，不用配对，也不用打开远程登录。
+card.paired:
+  en: Paired. Comet keeps track of the address, so you don’t have to.
+  zh: 已配对。换了网络也能找到它，不用改地址。
+card.name.hint: { en: Give it a name, zh: 给它起个名字 }
+card.remove: { en: Remove this computer, zh: 删除这台电脑 }
+card.remove.sure: { en: Confirm removal, zh: 再点一次就删除 }
+
+# Connecting with SSH. The two ways to sign in are half as wide as the card.
+card.ssh: { en: Connect with SSH, zh: 用 SSH 连接 }
+card.ssh.hint:
+  en: A Tailscale name, IP or domain. Turn on Remote Login on the computer.
+  zh: Tailscale 名称、IP 或域名都可以。电脑上要打开“远程登录”。
+card.address: { en: Address, zh: 地址 }
+card.address.hint: { en: mac.local or 100.64.0.2, zh: mac.local 或 100.64.0.2 }
+card.user.hint: { en: Your user name on the computer, zh: 电脑上的登录名 }
+card.sign_in: { en: Sign in with, zh: 登录方式 }
+card.by_password: { en: Password or key, zh: 密码或私钥 }
+card.by_key: { en: This device’s key, zh: 这台 iPhone 的密钥 }
+card.password: { en: Password, zh: 密码 }
+card.password.hint: { en: Password or SSH private key, zh: 密码，或粘贴一把 SSH 私钥 }
+card.password.old: { en: Leave empty to keep the saved one, zh: 不填就用原来的 }
+card.bad_port: { en: The port isn’t a number, zh: 端口不是数字 }
+card.key.how:
+  en: Run this command on the computer once, so it recognizes this device.
+  zh: 先在电脑上运行一次这条命令，它会认得这台 iPhone。
+card.key.copy: { en: Copy command, zh: 拷贝命令 }
+card.key.copied: { en: Copied, zh: 已拷贝 }
+card.key.none: { en: Couldn’t open the keychain. Use a password for now., zh: 钥匙串打不开，先用密码 }
+
+# On the way there.
+card.finding: { en: Find the computer, zh: 找到电脑 }
+card.checking: { en: Verify identity, zh: 验证身份 }
+card.reading: { en: Load sessions, zh: 读取会话 }
+card.back_to_edit: { en: Go back and edit, zh: 返回修改 }
+
+card.trust: { en: Verify this computer, zh: 确认是这台电脑 }
+card.trust.how:
+  en: For the first connection, run the command below on the computer and compare the fingerprint. If it changes later, Comet stops and lets you know.
+  zh: 第一次连接，请在电脑上运行下面的命令，核对指纹。以后指纹变了，Comet 会停下来提醒你。
+card.trust.yes: { en: It matches, zh: 一致，继续 }
+
+# Connected. The names are one, two or all three of Rex, tmux and herdr.
+card.found: { en: "Found %{names}. Choose a name and an icon.", zh: "已找到 %{names}。选个名字和图标。" }
+card.two: { en: "%{a} and %{b}", zh: "%{a} 和 %{b}" }
+card.three: { en: "%{a}, %{b} and %{c}", zh: "%{a} 和 %{b} 和 %{c}" }
+card.none_found:
+  en: Couldn’t find Rex, tmux or herdr on this computer. Install one, then come back.
+  zh: 这台电脑上没有找到 Rex、tmux 或 herdr。先装一个，再回来看。
+card.done: { en: Done, zh: 完成 }

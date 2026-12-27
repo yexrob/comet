@@ -12,6 +12,7 @@ mod how;
 mod keychain;
 mod keys;
 mod lock;
+mod message;
 mod naming;
 mod overview;
 mod palette;
@@ -24,15 +25,19 @@ mod scan;
 mod settings;
 mod spread;
 mod store;
+mod tailnet;
 mod typist;
 mod usage;
 mod ui;
+mod words;
 
 use nsh_base::{nav_page, nav_stack};
 use nsh_core::{
     keymap::When, element::{KeyOptions, on_key_with},
     desktop::{TitleBarOptions, TitleBarStyle, WindowAttributes},
     element::desktop::{current_window, window as app_window}, platform::Lifecycle, prelude::*};
+
+use crate::words::t;
 
 #[native_module("comet/native")]
 fn native(registry: &mut Registry) {
@@ -44,6 +49,7 @@ fn native(registry: &mut Registry) {
 /// The whole app.
 #[component]
 pub fn App() -> impl IntoElement {
+    prefs::speak();
     #[cfg(debug_assertions)]
     if std::env::var_os("COMET_MAC_CLIENT").is_some() {
         ui::be_mac();
@@ -83,6 +89,13 @@ pub fn mac_window() -> nsh_core::element::desktop::Window {
     app_window().title("Comet").default_size(size(px(1120.0), px(740.0))).attributes(look)
 }
 
+/// Speaks as chosen in the client's settings, before there is a client.
+pub fn speak() {
+    // After the first frame, as in `begin`.
+    spawn(async { prefs::load() });
+    prefs::speak();
+}
+
 /// Opens the client in a Mac app of another kind, once.
 ///
 /// `own` is the key this Mac shows to others, `door` leads to its own shell.
@@ -115,6 +128,7 @@ pub fn begin() {
         store::start();
     });
     prefs::follow();
+    tailnet::follow();
 }
 
 /// All that is in the window.
@@ -167,7 +181,7 @@ fn aside() -> impl IntoElement {
         .justify_center()
         .active(|s| s.bg(ui::PRESSED))
         .role(AccessibilityRole::Button)
-        .label(move || if shut() { "展开侧栏" } else { "收起侧栏" })
+        .label(move || t!(if shut() { "app.list.show" } else { "app.list.hide" }))
         .on_press(turn)
         .child(ui::icon(ui::SIDEBAR, 19.0, ui::INK2))
 }
@@ -205,10 +219,10 @@ fn notices() -> impl IntoElement {
             }
         });
     });
-    view().absolute().top_0().left_0().right_0().pt(move || px(ui::top_edge())).items_center().pointer_events(PointerEvents::BoxNone).child(
+    view().absolute().top_0().left_0().right_0().pt(move || px(ui::top_edge())).px(px(16.0)).items_center().pointer_events(PointerEvents::BoxNone).child(
         view()
             .mt(px(56.0))
-            .mx(px(16.0))
+            .max_w(percentage(1.0))
             .min_h(px(50.0))
             .px(px(20.0))
             .py(px(12.0))
@@ -242,7 +256,7 @@ fn notices() -> impl IntoElement {
                             y.spring(-190.0, ui::spring(0.4, 1.0));
                         })
                         .child(
-                            text(act.label)
+                            text(move || t!(act.label))
                                 .text_size(px(15.0))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(ui::BLUE),
@@ -280,7 +294,7 @@ fn nothing() -> NavPage {
     nav_page().header_visible(false).child(
         view().flex_1().items_center().justify_center().bg(ui::PAGE).child(ui::handle()).child(
             when(|| store::computers().is_empty(), || view().max_w(px(480.0)).child(home::empty(global::<Option<card::Card>>())))
-                .otherwise(|| text(|| if home::at_rest() { "还没有连接电脑" } else { "选一个会话" }).text_size(px(17.0)).text_color(ui::INK3)),
+                .otherwise(|| text(|| t!(if home::at_rest() { "common.none_connected" } else { "app.choose" })).text_size(px(17.0)).text_color(ui::INK3)),
         ),
     )
 }
@@ -300,6 +314,7 @@ fn stack(first: NavPage) -> impl IntoElement {
                     let page = untracked(|| match route.get_untracked().1 {
                         store::Route::Pane { computer, at } => pane::page(computer, at),
                         store::Route::Desk { computer } => desk::page(computer),
+                        store::Route::Look { computer } => desk::look(&computer),
                     });
                     page.header_visible(false)
                         .on_dismiss(move || store::truncate(depth.get_untracked()))

@@ -13,6 +13,7 @@ use nsh_core::{
 use crate::{
     photo::{self, Sent},
     store::{self, network},
+    words::t,
 };
 
 /// The largest file that is sent to the computer.
@@ -66,7 +67,7 @@ impl Carry {
                 };
                 match file {
                     Some(file) if file.status == PickedStatus::Read && file.data.len() as u64 <= LARGEST => files.push(file),
-                    _ => store::notice("文件太大，最多 20 MB"),
+                    _ => store::notice(t!("carry.too_large")),
                 }
             }
             if files.is_empty() || carry.is_gone() {
@@ -150,10 +151,10 @@ impl Carry {
             }),
             // It stays, to be sent again.
             (None, Some(_)) => {
-                store::notice("没有传上去，点它再传一次");
+                store::notice(t!("carry.failed"));
                 return self.going.update(|all| all.iter_mut().filter(|g| g.id == id).for_each(|g| g.failed = true));
             }
-            (None, None) => store::notice("没有传上去，稍后再试"),
+            (None, None) => store::notice(t!("carry.failed.later")),
         }
         self.going.update(|all| all.retain(|g| g.id != id));
     }
@@ -172,7 +173,7 @@ impl Carry {
         files.extend(pasted.too_large.iter().map(|f| PickedFile::too_large(f.name.clone(), f.mime.clone(), f.len)));
         let mut paths: Vec<PathBuf> = pasted.uris.iter().filter_map(|uri| file_url_path(uri)).collect();
         if files.len() + paths.len() > MOST {
-            store::notice(format!("一次最多 {MOST} 个，后面的没有带上"));
+            store::notice(t!("carry.most", n = MOST));
             files.truncate(MOST);
             paths.truncate(MOST - files.len());
         }
@@ -183,7 +184,7 @@ impl Carry {
                 if read.len() < count {
                     // Said after what else there is to say.
                     timer(Duration::from_millis(50)).await;
-                    store::notice("文件夹和读不了的文件没有带上");
+                    store::notice(t!("carry.left_out"));
                 }
                 files.extend(read);
             }

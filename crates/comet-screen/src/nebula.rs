@@ -174,73 +174,17 @@ impl Gpu {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
-    use nsh_gpu::GpuFrameParts;
-
     use super::*;
+    use crate::drawn::{drawn, gpu};
 
     const WIDE: u32 = 333 + 2 * OUT as u32;
     const HIGH: u32 = (ROW + 2.0 * OUT) as u32;
     const SCALE: u32 = 3;
 
-    fn drawn(device: &wgpu::Device, queue: &wgpu::Queue, nebula: &mut Nebula, time: f32) -> Vec<u8> {
-        // A row of a copy is a multiple of 256 bytes.
-        let (w, h) = (WIDE * SCALE, HIGH * SCALE);
-        let row = (w * 4).next_multiple_of(256);
-        let format = wgpu::TextureFormat::Rgba8Unorm;
-        let size = wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 };
-        let target = device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let out = device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: u64::from(row * h),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = device.create_command_encoder(&Default::default());
-        let view = target.create_view(&Default::default());
-        let mut events = Vec::new();
-        nebula.render(&mut GpuFrame::new(GpuFrameParts::new(
-            device,
-            queue,
-            &view,
-            format,
-            (w, h),
-            SCALE as f32,
-            Duration::from_secs_f32(time),
-            &mut encoder,
-            &mut events,
-        )));
-        encoder.copy_texture_to_buffer(
-            target.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &out,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None },
-            },
-            size,
-        );
-        queue.submit([encoder.finish()]);
-        out.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
-        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        let bytes = out.slice(..).get_mapped_range().unwrap();
-        bytes.chunks(row as usize).flat_map(|r| r[..(w * 4) as usize].to_vec()).collect()
-    }
-
     /// `COMET_NEBULA=<folder>` keeps the pictures.
     #[test]
     fn it_leaves_the_track_at_the_last_step_only() {
-        let instance = wgpu::Instance::default();
-        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else { return };
-        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let Some(gpu) = gpu() else { return };
         let keep = std::env::var("COMET_NEBULA").ok();
         let mut stars = Vec::new();
         for at in 0..STEPS {
@@ -248,7 +192,7 @@ mod tests {
             nebula.set_prop("at", Some(&JsonValue::from(at)));
             let (mut out, mut bright) = (0, 0);
             for frame in 0..36 {
-                let pixels = drawn(&device, &queue, &mut nebula, (frame + 1) as f32 / 30.0);
+                let pixels = drawn(&gpu, &mut nebula, (WIDE * SCALE, HIGH * SCALE), SCALE as f32, (frame + 1) as f32 / 30.0);
                 let row = (WIDE * SCALE * 4) as usize;
                 let top = ((OUT + (ROW - TRACK) / 2.0) as u32 * SCALE) as usize - 3;
                 out += pixels[..top * row].iter().skip(3).step_by(4).filter(|a| **a > 128).count();

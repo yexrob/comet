@@ -48,6 +48,8 @@ pub struct Room {
     pub load: Signal<Load>,
     /// What was typed and not sent.
     pub draft: Signal<String>,
+    /// What the line to type in is to hold instead, its end in sight.
+    pub puts: Signal<Option<String>>,
     /// Pictures that go with it.
     pub sent: Signal<Vec<crate::photo::Sent>>,
     /// Those that are not on the computer yet.
@@ -57,6 +59,10 @@ pub struct Room {
     pub waits: Signal<Vec<(String, Vec<String>, usize)>>,
     /// What its agent says on its screen that it may do.
     pub stands: Signal<Option<Leave>>,
+    /// It makes its conversation shorter, and reads nothing until then.
+    pub compacts: Signal<bool>,
+    /// Its words are being sent at once: not twice at a time.
+    pub steers: Stored<bool>,
     /// What it was told that it may do, and what its record said then: that
     /// says it only once there is another message.
     pub granted: Signal<Option<(Leave, Option<Leave>)>>,
@@ -136,10 +142,13 @@ fn room(computer: &str, at: &PaneRef) -> Room {
             talk: signal(None),
             load: signal(Load::Looking),
             draft: signal(String::new()),
+            puts: signal(None),
             sent: signal(Vec::new()),
             going: signal(Vec::new()),
             waits: signal(Vec::new()),
             stands: signal(None),
+            compacts: signal(false),
+            steers: stored(false),
             granted: signal(None),
             withheld: signal(Vec::new()),
             unfolded: signal(HashSet::new()),

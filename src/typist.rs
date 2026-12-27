@@ -10,7 +10,7 @@ use nsh_core::{
     prelude::*,
 };
 
-use crate::keys;
+use crate::{keys, words::t};
 
 /// What it holds when nothing was typed: something to delete, so that the
 /// keyboard's delete key keeps working.
@@ -188,7 +188,7 @@ pub fn typist(
                 .submit_behavior(SubmitBehavior::Submit)
                 .auto_capitalize(AutoCapitalize::None)
                 .auto_correct(false)
-                .label(label)
+                .label(move || t!(label))
                 .absolute()
                 .top(move || px(place.get().map_or(crate::ui::top_edge() + 60.0, |p| p.1)))
                 .left(move || px(place.get().map_or(20.0, |p| p.0)))

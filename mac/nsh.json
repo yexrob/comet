@@ -7,14 +7,20 @@
   "root": "App",
   "schemes": ["comet"],
   "icon": "assets/icon.svg",
+  "locales": ["en", "zh-Hans"],
   "application": { "quitMode": "explicit" },
   "macos": {
     "activationPolicy": "accessory",
     "infoPlist": {
-      "NSLocalNetworkUsageDescription": "在局域网里和配对的设备互相找到。",
+      "NSLocalNetworkUsageDescription": "Finds your paired devices on the local network.",
       "NSAppTransportSecurity": {
         "NSAllowsLocalNetworking": true,
         "NSAllowsArbitraryLoadsInWebContent": true
+      }
+    },
+    "infoPlistStrings": {
+      "zh-Hans": {
+        "NSLocalNetworkUsageDescription": "在局域网里和配对的设备互相找到。"
       }
     }
   }

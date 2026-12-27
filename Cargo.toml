@@ -24,6 +24,7 @@ comet-core = { path = "crates/comet-core" }
 comet-link = { path = "crates/comet-link" }
 comet-term = { path = "crates/comet-term" }
 comet-screen = { path = "crates/comet-screen" }
+comet-tailnet = { path = "crates/comet-tailnet" }
 nsh-core = "=0.10.0"
 nsh-base = "=0.10.0"
 nsh-gpu = "=0.10.0"
@@ -33,6 +34,10 @@ log.workspace = true
 env_logger = "0.11"
 tokio.workspace = true
 base64 = "0.22"
+
+[dev-dependencies]
+# Reads `locales/` as the build does.
+rust-i18n-support = { version = "4", features = ["codegen"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 security-framework = "3"

@@ -9,7 +9,7 @@ use std::{
 use comet_link::{
     identity::Identity,
     link::Link as Road,
-    wire::{Hello, Peer, VERSION},
+    wire::{Hello, Peer, VERSION, Welcome},
 };
 use tokio::{
     sync::{Notify, mpsc, watch},
@@ -32,6 +32,13 @@ use crate::{
 /// How often sessions of a multiplexer that does not tell are read again.
 const POLL: Duration = Duration::from_secs(3);
 const PING: Duration = Duration::from_secs(5);
+/// How long a paired computer may take to answer before it is looked for at
+/// all its addresses, the old way still open; and how long when the phone
+/// woke or is on another network.
+const DOUBT: Duration = Duration::from_millis(2_500);
+const DOUBT_SOON: Duration = Duration::from_secs(1);
+/// With so many bytes that came meanwhile there is no doubt.
+const MUCH: u64 = 10_000;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum Phase {
@@ -86,6 +93,26 @@ pub struct Paired {
     pub secret: Option<String>,
 }
 
+/// A way to a paired computer, and what it said first.
+type Greeted = (Road, Welcome);
+
+impl Paired {
+    async fn look_for(&self) -> comet_link::Result<Greeted> {
+        let hello = Hello { version: VERSION, device: self.device.clone(), secret: self.secret.clone() };
+        Road::connect(&self.peer, &self.identity, &hello).await
+    }
+
+    /// Until it is there, or says no.
+    async fn find(&self) -> Result<Greeted> {
+        loop {
+            match self.look_for().await {
+                Err(comet_link::Fault::Unreachable(_) | comet_link::Fault::Lost) => sleep(Duration::from_millis(500)).await,
+                found => return found.map_err(Fault::from),
+            }
+        }
+    }
+}
+
 /// How to get to a computer.
 #[derive(Debug, Clone)]
 pub enum Way {
@@ -128,6 +155,9 @@ struct Inner {
     way: Way,
     state: watch::Sender<HostState>,
     link: watch::Sender<Option<Link>>,
+    /// The way to a paired computer. The screen needs no more, and does not
+    /// wait for the rest.
+    road: watch::Sender<Option<Road>>,
     answer: Mutex<Option<tokio::sync::oneshot::Sender<bool>>>,
     /// Something may have changed: look now instead of at the next poll.
     wake: Arc<Notify>,
@@ -195,6 +225,7 @@ impl Host {
             way,
             state: watch::Sender::new(state),
             link: watch::Sender::default(),
+            road: watch::Sender::default(),
             answer: Mutex::default(),
             wake: Arc::default(),
             check: Arc::default(),
@@ -282,31 +313,42 @@ impl Host {
     /// Follows the conversation of the agent in a pane, for as long as the
     /// receiver lives. Fails when the agent there keeps none we can read.
     pub async fn chat(&self, at: &PaneRef) -> Result<watch::Receiver<Talk>> {
-        let link = self.link()?;
-        let seat = find_seat(&link, at).await?;
+        let mut links = self.0.link.subscribe();
+        let link = links.borrow_and_update().clone().ok_or(Fault::Lost)?;
+        // What is asked over a connection that is gone has no answer, and
+        // that takes long to tell.
+        let seat = tokio::select! {
+            seat = find_seat(&link, at) => seat?,
+            _ = links.changed() => return Err(Fault::Lost),
+        };
         let (talk, mut shown) = watch::channel(Talk::default());
-        let (host, at) = (Arc::downgrade(&self.0), at.clone());
+        let at = at.clone();
         let (failed, failure) = tokio::sync::oneshot::channel();
         tokio::spawn(async move {
             let follow = async {
                 let mut first = Some((link, seat, failed));
+                let mut kept = chat::Kept::default();
                 loop {
                     let (link, seat, failed) = match first.take() {
-                        Some((link, seat, failed)) => (link, seat, Some(failed)),
+                        Some((link, seat, failed)) => (link, Some(seat), Some(failed)),
                         None => {
-                            let Some(mut links) = host.upgrade().map(|h| h.link.subscribe()) else { return };
                             let Ok(link) = links.wait_for(Option::is_some).await.map(|l| l.clone()) else { return };
-                            let link = link.expect("waited for one");
-                            match find_seat(&link, &at).await {
-                                Ok(seat) => (link, seat, None),
-                                Err(_) => {
-                                    sleep(Duration::from_secs(1)).await;
-                                    continue;
-                                }
-                            }
+                            (link.expect("waited for one"), None, None)
                         }
                     };
-                    match chat::follow(&link.ssh, &seat, &talk).await {
+                    let ended = tokio::select! {
+                        ended = async {
+                            let seat = match seat {
+                                Some(seat) => seat,
+                                // Not known yet, right after connecting.
+                                None => find_seat(&link, &at).await.map_err(|_| Fault::Lost)?,
+                            };
+                            chat::follow(&link.ssh, &seat, &talk, &mut kept).await
+                        } => ended,
+                        // It goes on over the next one.
+                        _ = links.changed() => continue,
+                    };
+                    match ended {
                         Ok(()) => return,
                         Err(Fault::Remote(why)) if failed.is_some() => {
                             let _ = failed.expect("checked").send(Fault::Remote(why));
@@ -315,7 +357,7 @@ impl Host {
                         Err(fault) => log::info!("conversation: {fault}"),
                     }
                     drop(link);
-                    sleep(Duration::from_millis(700)).await;
+                    sleep(Duration::from_secs(1)).await;
                 }
             };
             tokio::select! {
@@ -331,25 +373,23 @@ impl Host {
         }
     }
 
-    /// A port on this phone that leads to one on the computer, for as long as
-    /// the returned handle lives. Only this phone can reach it.
-    pub async fn forward(&self, port: u16) -> Result<Forward> {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
-        let local = listener.local_addr()?.port();
+    /// A port on this phone that shows the site at one of the computer's, for
+    /// as long as the returned handle lives. Only this phone can reach it.
+    /// `refused` is what the page says when the site refuses without a word.
+    pub async fn forward(&self, port: u16, refused: String) -> Result<Forward> {
         let links = self.0.link.subscribe();
-        let task = tokio::spawn(async move {
-            let mut open = tokio::task::JoinSet::new();
-            while let Ok((mut near, _)) = listener.accept().await {
-                while open.try_join_next().is_some() {}
-                let Some(link) = links.borrow().clone() else { continue };
-                open.spawn(async move {
-                    if let Ok(mut far) = link.ssh.tcp(port).await {
-                        let _ = tokio::io::copy_bidirectional(&mut near, &mut far).await;
-                    }
-                });
-            }
+        let dial: crate::proxy::Dial = Arc::new(move || {
+            let link = links.borrow().clone();
+            Box::pin(async move {
+                let ssh = link.ok_or(Fault::Lost)?.ssh;
+                match ssh.tcp(port).await {
+                    // Some listen only there.
+                    Err(_) => ssh.tcp_at("::1", port).await,
+                    open => open,
+                }
+            })
         });
-        Ok(Forward { port: local, task: task.abort_handle() })
+        crate::proxy::proxy(port, refused, dial).await
     }
 
     /// An address on this phone that shows a file of the computer and what lies
@@ -453,12 +493,12 @@ impl Host {
     /// The connection to a paired computer, once there is one. `None` when
     /// this host is let go.
     pub async fn road(&self) -> Option<Road> {
-        let mut links = self.0.link.subscribe();
+        let mut roads = self.0.road.subscribe();
         loop {
-            if let Some(road) = links.borrow_and_update().as_ref().and_then(|l| l.road.clone()).filter(|r| !r.is_closed()) {
+            if let Some(road) = roads.borrow_and_update().clone().filter(|r| !r.is_closed()) {
                 return Some(road);
             }
-            links.changed().await.ok()?;
+            roads.changed().await.ok()?;
         }
     }
 
@@ -746,13 +786,16 @@ fn missing(source: Source) -> Fault {
 }
 
 async fn run(weak: std::sync::Weak<Inner>) {
-    let mut wait = Duration::from_millis(500);
-    let mut was_online = false;
+    let mut wait = Duration::ZERO;
+    // It lets this phone in, or did when it was last there.
+    let mut known = weak.upgrade().is_some_and(|i| matches!(&i.way, Way::Paired(Paired { secret: None, .. })));
     let mut trusted = None;
     let mut met = None;
+    let mut found = None;
     loop {
         let Some(inner) = weak.upgrade() else { return };
         let mut way = inner.way.clone();
+        let check = inner.check.clone();
         match &mut way {
             Way::Ssh(target) => target.trusted = target.trusted.take().or_else(|| trusted.clone()),
             Way::Paired(paired) => {
@@ -766,14 +809,24 @@ async fn run(weak: std::sync::Weak<Inner>) {
         }
         drop(inner);
 
-        let fault = match connect(&weak, &way, &mut met).await {
+        // On another network nothing answers what was asked over the old one.
+        let again = matches!(&way, Way::Paired(paired) if paired.secret.is_none()) && found.is_none();
+        let connected = tokio::select! {
+            connected = connect(&weak, &way, &mut met, found.take()) => connected,
+            () = check.notified(), if again => continue,
+        };
+        let fault = match connected {
             Ok((link, fingerprint)) => {
-                was_online = true;
+                known = true;
                 trusted = fingerprint;
-                wait = Duration::from_millis(500);
-                let fault = watch_over(&weak, &link).await;
+                let since = Instant::now();
+                let fault;
+                (fault, found) = watch_over(&weak, &link, &way, met.as_ref()).await;
+                // Not in a tight loop with one that ends again and again.
+                wait = if since.elapsed() > Duration::from_secs(5) { Duration::ZERO } else { Duration::from_millis(500) };
                 if let Some(inner) = weak.upgrade() {
                     inner.link.send_replace(None);
+                    inner.road.send_if_modified(|road| road.take().is_some());
                 }
                 link.ssh.close().await;
                 if let Some(road) = &link.road {
@@ -784,7 +837,7 @@ async fn run(weak: std::sync::Weak<Inner>) {
             Err(fault) => fault,
         };
         let Some(inner) = weak.upgrade() else { return };
-        let retry = was_online
+        let retry = known
             && !matches!(
                 fault,
                 Fault::AuthRefused | Fault::Unpaired | Fault::HostKeyChanged(_) | Fault::HostKeyRejected | Fault::BadKey(_)
@@ -801,10 +854,13 @@ async fn run(weak: std::sync::Weak<Inner>) {
         if !retry {
             return;
         }
-        let check = inner.check.clone();
         drop(inner);
-        let _ = timeout(wait, check.notified()).await;
-        wait = (wait * 2).min(Duration::from_secs(8));
+        if found.is_none() && !wait.is_zero() {
+            let _ = timeout(wait, check.notified()).await;
+        }
+        // A try for a paired one takes its time, and says little.
+        let most = if matches!(way, Way::Paired(_)) { 2 } else { 8 };
+        wait = (wait * 2).clamp(Duration::from_millis(500), Duration::from_secs(most));
     }
 }
 
@@ -812,18 +868,24 @@ async fn connect(
     weak: &std::sync::Weak<Inner>,
     way: &Way,
     met: &mut Option<Peer>,
+    found: Option<Greeted>,
 ) -> Result<(Link, Option<String>)> {
     let (road, ssh, fingerprint) = match way {
         Way::Ssh(target) => {
             let (ssh, fingerprint) = sign_in(weak, target).await?;
             (None, ssh, fingerprint)
         }
-        Way::Paired(Paired { peer, identity, device, secret }) => {
-            let hello = Hello { version: VERSION, device: device.clone(), secret: secret.clone() };
-            let (road, welcome) = Road::connect(peer, identity, &hello).await?;
-            *met = Some(Peer { addresses: welcome.addresses, host: welcome.host, ..peer.clone() });
+        Way::Paired(paired) => {
+            let (road, welcome) = match found {
+                Some(found) => found,
+                None => paired.look_for().await?,
+            };
+            *met = Some(paired.peer.met(&welcome));
             // It counts from here: the code is used up, whatever comes next.
-            weak.upgrade().ok_or(Fault::Lost)?.state.send_modify(|s| s.peer = met.clone());
+            let inner = weak.upgrade().ok_or(Fault::Lost)?;
+            inner.state.send_modify(|s| s.peer = met.clone());
+            inner.road.send_replace(Some(road.clone()));
+            drop(inner);
             let ssh = Ssh::over(&road).await?;
             (Some(road), ssh, None)
         }
@@ -885,8 +947,13 @@ async fn sign_in(weak: &std::sync::Weak<Inner>, target: &Target) -> Result<(Ssh,
     Ok((ssh, fingerprint))
 }
 
-/// Keeps the state up to date until the connection ends. Says why it did.
-async fn watch_over(weak: &std::sync::Weak<Inner>, link: &Link) -> Fault {
+/// Keeps the state up to date until the connection ends. Says why it did, and
+/// gives the new way when there is one already.
+async fn watch_over(weak: &std::sync::Weak<Inner>, link: &Link, way: &Way, met: Option<&Peer>) -> (Fault, Option<Greeted>) {
+    let paired = match way {
+        Way::Paired(paired) => Some(Paired { secret: None, peer: met.unwrap_or(&paired.peer).clone(), ..paired.clone() }),
+        _ => None,
+    };
     let reading = async {
         loop {
             let start = Instant::now();
@@ -925,31 +992,78 @@ async fn watch_over(weak: &std::sync::Weak<Inner>, link: &Link) -> Fault {
         }
     };
     let pinging = async {
+        // The phone woke or is on another network.
+        let mut moved = false;
         loop {
-            // A paired computer answers quickly or has to be looked for at its
-            // other addresses.
-            let most = if link.road.is_some() { Duration::from_secs(4) } else { Duration::from_secs(8) };
-            match timeout(most, link.ssh.ping()).await.unwrap_or(Err(Fault::Lost)) {
-                Ok(latency) => {
-                    let Some(inner) = weak.upgrade() else { return Fault::Lost };
-                    inner.state.send_modify(|state| state.latency = Some(latency));
-                    let check = inner.check.clone();
-                    drop(inner);
-                    if timeout(PING, check.notified()).await.is_ok()
-                        && let Some(road) = &link.road
-                    {
-                        // The phone woke or is on another network: its old
-                        // socket may lead nowhere.
-                        let _ = road.rebind();
+            let answer = async {
+                loop {
+                    let since = Instant::now();
+                    match link.ssh.ping().await {
+                        Err(_) if paired.is_some() && since.elapsed() > Duration::from_secs(5) => {}
+                        answer => return answer,
                     }
                 }
-                Err(_) => return Fault::Lost,
+            };
+            tokio::pin!(answer);
+            let most = match (&paired, moved) {
+                (Some(_), false) => DOUBT,
+                (Some(_), true) => DOUBT_SOON,
+                (None, false) => Duration::from_secs(8),
+                (None, true) => Duration::from_secs(3),
+            };
+            let first = loop {
+                let heard = link.road.as_ref().map(Road::heard);
+                match timeout(most, &mut answer).await {
+                    // The answer waits behind much that is on its way.
+                    Err(_) if heard.is_some_and(|had| link.road.as_ref().is_some_and(|r| r.heard() > had + MUCH)) => {}
+                    first => break first,
+                }
+            };
+            let answer = match (first, &paired, &link.road) {
+                (Ok(answer), ..) => answer,
+                (Err(_), Some(paired), Some(road)) => {
+                    // It is looked for everywhere, and the old way is tried
+                    // on: what is open there goes on if that is the first.
+                    let say = |phase| weak.upgrade().map(|inner| inner.state.send_modify(|state| state.phase = phase));
+                    let _ = say(Phase::Reconnecting(Fault::Lost));
+                    let knock = async {
+                        loop {
+                            let _ = road.rebind();
+                            sleep(Duration::from_secs(1)).await;
+                        }
+                    };
+                    tokio::select! {
+                        biased;
+                        answer = &mut answer => {
+                            if answer.is_ok() {
+                                let _ = say(Phase::Online);
+                            }
+                            answer
+                        }
+                        found = paired.find() => return match found {
+                            Ok(found) => (Fault::Lost, Some(found)),
+                            Err(fault) => (fault, None),
+                        },
+                        () = knock => return (Fault::Lost, None),
+                    }
+                }
+                _ => Err(Fault::Lost),
+            };
+            let Ok(latency) = answer else { return (Fault::Lost, None) };
+            let Some(inner) = weak.upgrade() else { return (Fault::Lost, None) };
+            inner.state.send_modify(|state| state.latency = Some(latency));
+            let check = inner.check.clone();
+            drop(inner);
+            moved = timeout(PING, check.notified()).await.is_ok();
+            if moved && let Some(road) = &link.road {
+                // Its old socket may lead nowhere.
+                let _ = road.rebind();
             }
         }
     };
     tokio::select! {
-        fault = reading => fault,
-        fault = pinging => fault,
+        fault = reading => (fault, None),
+        ended = pinging => ended,
     }
 }
 

@@ -1,0 +1,21 @@
+_version: 2
+
+# What VoiceOver says of the keys. Their signs are the same in every language.
+keys.esc: { en: Escape key, zh: Esc 键 }
+keys.control: { en: Control key, zh: Control 键 }
+keys.option: { en: Option key, zh: Option 键 }
+keys.shift: { en: Shift key, zh: Shift 键 }
+keys.tab: { en: Tab key, zh: Tab 键 }
+keys.page_up: { en: Page up key, zh: 上一页键 }
+keys.page_down: { en: Page down key, zh: 下一页键 }
+keys.line_start: { en: Home key, zh: 行首键 }
+keys.line_end: { en: End key, zh: 行尾键 }
+keys.arrows: { en: "Arrow keys, hold and drag", zh: 方向键，按住往一边拖 }
+
+keys.commands: { en: Commands, zh: 命令 }
+keys.clear: { en: Clear screen, zh: 清屏 }
+keys.hide: { en: Hide keyboard, zh: 收起键盘 }
+
+keys.write: { en: Write a message, zh: 写消息 }
+keys.message: { en: Message…, zh: 发消息… }
+keys.send: { en: Send message, zh: 发送这条消息 }

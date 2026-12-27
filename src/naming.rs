@@ -8,6 +8,7 @@ use crate::{
     card::plain_button,
     store,
     ui::*,
+    words::t,
 };
 
 /// The tab that is being named, and what it is called now.
@@ -67,7 +68,7 @@ fn body(naming: Naming, leave: impl Fn() + Copy + 'static) -> impl IntoElement {
             .px(px(20.0))
             .pt(px(28.0))
             .pb(px(20.0))
-            .child(text("重命名标签").text_center().mb(px(20.0)).text_size(px(21.0)).font_weight(FontWeight::SEMIBOLD))
+            .child(text(|| t!("naming.title")).text_center().mb(px(20.0)).text_size(px(21.0)).font_weight(FontWeight::SEMIBOLD))
             .child(
                 input()
                     .auto_focus(true)
@@ -78,9 +79,9 @@ fn body(naming: Naming, leave: impl Fn() + Copy + 'static) -> impl IntoElement {
                         move |_: &str| save()
                     })
                     .return_key_type(ReturnKeyType::Done)
-                    .placeholder("名字")
+                    .placeholder(|| t!("common.name"))
                     .placeholder_color(quiet_ink)
-                    .label("标签名字")
+                    .label(|| t!("naming.name"))
                     .max_length(100)
                     .h(px(50.0))
                     .rounded(px(25.0))
@@ -89,14 +90,14 @@ fn body(naming: Naming, leave: impl Fn() + Copy + 'static) -> impl IntoElement {
                     .text_size(px(16.5))
                     .text_color(INK),
             )
-            .child(main_button("保存", ready, save).mt(px(18.0)))
+            .child(main_button("common.save", ready, save).mt(px(18.0)))
             .child(own.then(|| {
-                plain_button("恢复自动名字", move || {
+                plain_button("naming.auto", move || {
                     store::name_tab(&naming.computer, &naming.at, "");
                     leave();
                 })
             }))
             // A phone swipes it away.
-            .child(on_mac().then(|| plain_button("取消", leave))),
+            .child(on_mac().then(|| plain_button("common.cancel", leave))),
     )
 }

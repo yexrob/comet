@@ -1,0 +1,5 @@
+_version: 2
+
+lock.unlock: { en: Unlock Comet, zh: 解锁 Comet }
+# A Mac says it after “Comet is trying to”.
+lock.reason.mac: { en: unlock your terminals, zh: 打开 Comet }

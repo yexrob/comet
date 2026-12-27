@@ -33,6 +33,19 @@ test(`sets up, pairs and is watched, ${colorScheme}`, async () => {
   await shot("watched");
   await app.press("结束控制");
   await app.waitFor("已准备好");
+  // What is run around moving windows is kept when it is saved.
+  await app.press("label:窗口命令");
+  await app.waitFor("label:动窗口之前");
+  expect(app.shows("label:保存")).toBe(false);
+  await app.type("label:动窗口之前", "true --off");
+  await app.type("label:窗口放回之后", "true --on");
+  await app.wait(400);
+  await shot("commands");
+  await app.press("label:保存");
+  await app.waitUntil(() => !app.shows("label:保存"));
+  await app.press("label:窗口命令");
+  await app.wait(300);
+  expect(app.shows("label:动窗口之前")).toBe(false);
   await app.press("label:允许连接");
   await app.wait(400);
   await shot("paused");

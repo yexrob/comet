@@ -9,6 +9,7 @@ pub mod host;
 pub mod model;
 pub mod pane;
 pub mod probe;
+mod proxy;
 pub mod rex;
 pub mod rfb;
 pub mod serve;

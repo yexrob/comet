@@ -1,0 +1,65 @@
+_version: 2
+
+# The panel under the icon in a Mac's menu bar. It is narrow: names of lines
+# have about 20 letters beside a button, what is below them may wrap.
+panel.broken: { en: Couldn’t start, zh: 没能启动 }
+panel.paused: { en: Paused, zh: 已暂停 }
+# Below both.
+panel.cut_off: { en: Other devices can’t connect, zh: 别的设备暂时连不上这台电脑 }
+
+panel.setup: { en: Set up this Mac, zh: 设置这台电脑 }
+panel.steps.one: { en: "%{n} step left", zh: "还差 %{n} 步" }
+panel.steps.more: { en: "%{n} steps left", zh: "还差 %{n} 步" }
+panel.see: { en: Screen recording, zh: 屏幕录制 }
+panel.see.why: { en: Lets paired devices see the screen, zh: 让配对的设备看到画面 }
+panel.touch: { en: Device control, zh: 辅助功能 }
+panel.touch.why: { en: Lets paired devices control the mouse and keyboard, zh: 让配对的设备控制鼠标和键盘 }
+panel.later: { en: "Not now, just use the terminal", zh: 以后再说，先用终端 }
+
+# Below Tailscale: with it, and without.
+panel.abroad: { en: Connects from anywhere, zh: 在外面也能连 }
+panel.at_home: { en: "Without it, you can only connect on the same Wi-Fi", zh: 没有它，只能在同一个 Wi-Fi 下连 }
+panel.get: { en: Get, zh: 获取 }
+
+panel.pair: { en: Pair a new device, zh: 配对新设备 }
+panel.pair.how: { en: Scan with Comet on your iPhone, zh: 用手机上的 Comet 扫码 }
+panel.code: { en: Pairing code, zh: 配对二维码 }
+panel.code.time: { en: "Works once, for 5 minutes", zh: 5 分钟内有效，只能用一次 }
+panel.code.over: { en: This code has expired, zh: 二维码过期了 }
+panel.code.new: { en: New code, zh: 换一个 }
+panel.link: { en: Connect another Mac, zh: 让另一台 Mac 连接 }
+panel.link.how: { en: "No scanning, just send the link", zh: 不用扫码，把链接发过去 }
+panel.link.copy: { en: Copy link, zh: 复制链接 }
+panel.link.copied: { en: Copied. Paste it in Comet on that Mac., zh: 已复制，到那台 Mac 的 Comet 里粘贴 }
+panel.link.again: { en: Copy, zh: 再复制 }
+panel.window: { en: Open terminal window, zh: 打开终端窗口 }
+
+panel.ready: { en: Ready, zh: 已准备好 }
+panel.paired.one: { en: "%{n} device paired", zh: "%{n} 台设备已配对" }
+panel.paired.more: { en: "%{n} devices paired", zh: "%{n} 台设备已配对" }
+panel.open: { en: Allow connections, zh: 允许连接 }
+panel.unpair: { en: Unpair…, zh: 取消配对… }
+panel.unpair.sure: { en: Unpair, zh: 取消配对 }
+panel.no_control: { en: No screen control yet, zh: 还不能控制屏幕 }
+panel.no_control.why: { en: Allow screen recording and device control first, zh: 要先允许屏幕录制和辅助功能 }
+panel.no_control.go: { en: Set up, zh: 设置 }
+panel.at_login: { en: Open at login, zh: 登录时自动打开 }
+panel.awake: { en: Stay awake while connected, zh: 连接时防止睡眠 }
+# Two shell commands, for programs that put windows in order.
+panel.commands: { en: Window commands, zh: 窗口命令 }
+panel.commands.why: { en: "Run around moving windows, to pause a window manager for example", zh: 动窗口前后各跑一条，比如暂停窗口管理器 }
+panel.commands.before: { en: Before windows are moved, zh: 动窗口之前 }
+panel.commands.after: { en: Once windows are back, zh: 窗口放回之后 }
+panel.commands.like: { en: "e.g. %{line}", zh: "例如 %{line}" }
+panel.commands.slow: { en: "“%{which}” took more than 5 seconds", zh: "“%{which}”那条 5 秒还没跑完" }
+panel.commands.ended: { en: "“%{which}” failed (%{code}): %{said}", zh: "“%{which}”那条没成功（%{code}）：%{said}" }
+
+panel.watched: { en: Being controlled, zh: 正在被控制 }
+panel.sees: { en: Sees, zh: 看到的 }
+panel.sees.opening: { en: Opening…, zh: 正在打开 }
+panel.sees.windows: { en: Choosing a window, zh: 正在选窗口 }
+panel.sees.display: { en: The whole desktop, zh: 整个桌面 }
+panel.sees.phone: { en: A display for the phone, zh: 手机形状的屏幕 }
+panel.picture: { en: Picture, zh: 画面 }
+panel.picture.size: { en: "%{w} × %{h} · %{fps} fps", zh: "%{w} × %{h} · %{fps} 帧" }
+panel.rate: { en: Data rate, zh: 流量 }

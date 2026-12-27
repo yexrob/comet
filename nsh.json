@@ -2,19 +2,27 @@
   "name": "Comet",
   "id": "com.mrzrb.comet",
   "version": "0.1.0",
-  "build": 1,
+  "build": 10,
   "rust": ".",
   "root": "App",
   "schemes": ["comet"],
   "icon": "assets/brand/icon.svg",
+  "locales": ["en", "zh-Hans"],
   "ios": {
     "infoPlist": {
-      "NSLocalNetworkUsageDescription": "连接你局域网里的电脑。",
-      "NSCameraUsageDescription": "扫描电脑上的二维码来配对。",
-      "NSFaceIDUsageDescription": "打开 Comet 时确认是你本人。",
+      "NSLocalNetworkUsageDescription": "Connects to the computers on your local network.",
+      "NSCameraUsageDescription": "Scans the code on your computer to pair with it.",
+      "NSFaceIDUsageDescription": "Makes sure it’s you when Comet opens.",
       "NSAppTransportSecurity": {
         "NSAllowsLocalNetworking": true,
         "NSAllowsArbitraryLoadsInWebContent": true
+      }
+    },
+    "infoPlistStrings": {
+      "zh-Hans": {
+        "NSLocalNetworkUsageDescription": "连接你局域网里的电脑。",
+        "NSCameraUsageDescription": "扫描电脑上的二维码来配对。",
+        "NSFaceIDUsageDescription": "打开 Comet 时确认是你本人。"
       }
     }
   }

@@ -9,6 +9,7 @@
 pub mod identity;
 pub mod invite;
 pub mod link;
+mod pipe;
 mod rate;
 pub mod screen;
 pub mod shards;

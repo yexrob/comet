@@ -333,43 +333,56 @@ fn host() -> Option<String> {
 
 /// Where a phone may find this computer: the home network first, then
 /// Tailscale.
+///
+/// The networks this computer makes itself come last, and there may be many:
+/// most are for virtual machines. A phone is on one only where this computer
+/// is its hotspot.
 pub fn addresses() -> Vec<IpAddr> {
     let mut found = Vec::new();
     let mut list = std::ptr::null_mut();
     // SAFETY: the list is freed once, after the last use.
     unsafe {
         if libc::getifaddrs(&mut list) != 0 {
-            return found;
+            return Vec::new();
         }
         let mut at = list;
         while let Some(entry) = at.as_ref() {
             at = entry.ifa_next;
             let up = entry.ifa_flags & (libc::IFF_UP | libc::IFF_RUNNING) as u32 == (libc::IFF_UP | libc::IFF_RUNNING) as u32;
             let Some(address) = entry.ifa_addr.as_ref().filter(|_| up) else { continue };
+            let name = std::ffi::CStr::from_ptr(entry.ifa_name).to_bytes();
+            let made = name.starts_with(b"bridge") && name != b"bridge0" || name.starts_with(b"vmenet");
             match i32::from(address.sa_family) {
                 libc::AF_INET => {
                     let v4 = &*entry.ifa_addr.cast::<libc::sockaddr_in>();
-                    found.push(IpAddr::from(u32::from_be(v4.sin_addr.s_addr).to_be_bytes()));
+                    found.push((made, IpAddr::from(u32::from_be(v4.sin_addr.s_addr).to_be_bytes())));
                 }
                 libc::AF_INET6 => {
                     let v6 = &*entry.ifa_addr.cast::<libc::sockaddr_in6>();
-                    found.push(IpAddr::from(v6.sin6_addr.s6_addr));
+                    found.push((made, IpAddr::from(v6.sin6_addr.s6_addr)));
                 }
                 _ => {}
             }
         }
         libc::freeifaddrs(list);
     }
-    let mut ranked: Vec<(u8, IpAddr)> = found.into_iter().filter_map(|a| Some((rank(a)?, a))).collect();
+    in_order(found)
+}
+
+/// `true` for one on a network this computer made.
+fn in_order(found: Vec<(bool, IpAddr)>) -> Vec<IpAddr> {
+    let mut ranked: Vec<(bool, u8, IpAddr)> = found.into_iter().filter_map(|(made, a)| Some((made, rank(a)?, a))).collect();
     ranked.sort();
     ranked.dedup();
-    ranked.into_iter().map(|(_, a)| a).take(8).collect()
+    ranked.into_iter().map(|(.., a)| a).take(8).collect()
 }
 
 /// `None` for those of no use to a phone.
 fn rank(address: IpAddr) -> Option<u8> {
     match address {
         IpAddr::V4(a) if a.is_loopback() || a.is_link_local() || a.is_unspecified() => None,
+        // For tests of devices; proxies on this computer use it for themselves.
+        IpAddr::V4(a) if a.octets()[0] == 198 && a.octets()[1] & 0xfe == 18 => None,
         IpAddr::V4(a) if a.is_private() => Some(0),
         // Tailscale's.
         IpAddr::V4(a) if a.octets()[0] == 100 && a.octets()[1] & 0xc0 == 64 => Some(1),
@@ -389,5 +402,16 @@ mod tests {
         let of = |a: &str| rank(a.parse().unwrap());
         assert!(of("192.168.1.4") < of("100.100.1.2") && of("100.100.1.2") < of("fd7a:115c:a1e0::1"));
         assert!(of("127.0.0.1").is_none() && of("169.254.3.4").is_none() && of("fe80::1").is_none());
+        assert!(of("198.18.0.1").is_none());
+    }
+
+    #[test]
+    fn many_virtual_machines_do_not_hide_the_way_from_afar() {
+        let made = (0..12).map(|n| (true, IpAddr::from([192, 168, 100 + n, 1])));
+        let own = ["100.100.1.2", "192.168.200.4", "fd7a:115c:a1e0::1"].map(|a| (false, a.parse().unwrap()));
+        let shown = in_order(made.chain(own).collect());
+        let first: Vec<String> = shown.iter().take(4).map(ToString::to_string).collect();
+        assert_eq!(first, ["192.168.200.4", "100.100.1.2", "fd7a:115c:a1e0::1", "192.168.100.1"]);
+        assert_eq!(shown.len(), 8);
     }
 }

@@ -13,6 +13,8 @@ use tokio::{
     sync::mpsc,
 };
 
+use comet_link::wire::{DeskDoes, Look};
+
 use crate::{Fault, Result, ssh::BoxPipe};
 
 /// The largest side of a screen this accepts, so that a broken server cannot
@@ -54,10 +56,11 @@ pub struct Cursor {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ScreenInput {
-    /// Buttons: 1 left, 2 middle, 4 right, 8 wheel up, 16 wheel down.
+    /// Buttons: 1 left, 2 middle, 4 right, 8 wheel up, 16 wheel down. What
+    /// sticks out of a window has places beyond its edges.
     Pointer {
-        x: u16,
-        y: u16,
+        x: i32,
+        y: i32,
         buttons: u8,
     },
     /// An X11 keysym.
@@ -66,10 +69,26 @@ pub enum ScreenInput {
         sym: u32,
     },
     Clipboard(String),
-    /// How far the content is to move, in points. A paired computer only.
+    /// A press and its release at a place, with one of the buttons.
+    Tap { x: i32, y: i32, button: u8 },
+    /// Typed text: so many characters deleted, then these typed.
+    Type { gone: u32, text: String },
+    /// Text that found no place is typed to whatever has the keyboard, or
+    /// dropped. A paired computer only, as all that follow.
+    Kept { goes: bool },
+    /// How far the content is to move, in points.
     Wheel { dx: f32, dy: f32 },
-    /// Another of its displays. A paired computer only.
+    /// It goes on by itself, this fast at first, in points per millisecond.
+    Fling { dx: f32, dy: f32 },
+    /// It stops.
+    Halt,
+    /// Another of its displays.
     Show(u32),
+    /// Something else to look at. What shows makes way to one side for what
+    /// comes from the other: from the left with −1, from the right with 1.
+    Look(Look, i8),
+    /// Something that is only for a computer that lets one choose a window.
+    Ask(DeskDoes),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,14 +193,32 @@ fn encode(input: &ScreenInput, out: &mut Vec<u8>) {
     match input {
         ScreenInput::Pointer { x, y, buttons } => {
             out.extend([5, *buttons]);
-            out.extend(x.to_be_bytes());
-            out.extend(y.to_be_bytes());
+            for side in [x, y] {
+                out.extend(((*side).clamp(0, u16::MAX.into()) as u16).to_be_bytes());
+            }
         }
         ScreenInput::Key { down, sym } => {
             out.extend([4, u8::from(*down), 0, 0]);
             out.extend(sym.to_be_bytes());
         }
-        ScreenInput::Wheel { .. } | ScreenInput::Show(_) => {}
+        ScreenInput::Tap { x, y, button } => {
+            for buttons in [*button, 0] {
+                encode(&ScreenInput::Pointer { x: *x, y: *y, buttons }, out);
+            }
+        }
+        ScreenInput::Type { gone, text } => {
+            for sym in strokes(*gone, text) {
+                encode(&ScreenInput::Key { down: true, sym }, out);
+                encode(&ScreenInput::Key { down: false, sym }, out);
+            }
+        }
+        ScreenInput::Kept { .. }
+        | ScreenInput::Wheel { .. }
+        | ScreenInput::Fling { .. }
+        | ScreenInput::Halt
+        | ScreenInput::Show(_)
+        | ScreenInput::Look(..)
+        | ScreenInput::Ask(_) => {}
         ScreenInput::Clipboard(text) => {
             // The protocol's clipboard is Latin-1.
             let text: Vec<u8> = text
@@ -205,6 +242,11 @@ pub fn keysym(c: char) -> u32 {
         ' '..='~' | '\u{a0}'..='\u{ff}' => u32::from(c),
         _ => 0x0100_0000 | u32::from(c),
     }
+}
+
+/// The keys for so many characters deleted, and then these typed.
+pub fn strokes(gone: u32, text: &str) -> impl Iterator<Item = u32> {
+    std::iter::repeat_n(keysym('\u{8}'), gone as usize).chain(text.chars().map(keysym))
 }
 
 async fn sign_in(pipe: &mut BoxPipe, auth: &ScreenAuth) -> Result<(u16, u16)> {
@@ -835,6 +877,14 @@ mod tests {
         let mut sent = [0; 14];
         server.read_exact(&mut sent).await.unwrap();
         assert_eq!(sent, [5, 0, 0, 3, 0, 0, 4, 1, 0, 0, 1, 0, 0x4f, 0x60]);
+        // What a paired computer does in one go is here one after the other.
+        input.send(ScreenInput::Tap { x: 2, y: 1, button: 4 }).unwrap();
+        input.send(ScreenInput::Type { gone: 1, text: "a".into() }).unwrap();
+        let mut sent = [0; 12 + 4 * 8];
+        server.read_exact(&mut sent).await.unwrap();
+        assert_eq!(sent[..12], [5, 4, 0, 2, 0, 1, 5, 0, 0, 2, 0, 1]);
+        let key = |down, sym: [u8; 2]| [4, down, 0, 0, 0, 0, sym[0], sym[1]];
+        assert_eq!(sent[12..], [key(1, [0xff, 8]), key(0, [0xff, 8]), key(1, [0, 0x61]), key(0, [0, 0x61])].concat());
 
         // A rectangle outside the screen ends it, without harm.
         let mut update = vec![0, 0, 0, 1];

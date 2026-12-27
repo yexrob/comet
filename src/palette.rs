@@ -15,6 +15,7 @@ use crate::{
     settings::Page,
     store::{self, Route},
     ui::*,
+    words::t,
 };
 
 /// How far the list is pulled for it to open.
@@ -132,6 +133,7 @@ enum Mark {
 
 #[derive(Clone)]
 struct Item {
+    /// The key of its heading, or nothing.
     group: &'static str,
     name: String,
     /// To the right, quieter.
@@ -155,7 +157,7 @@ fn more(name: &'static str, words: &'static str, to: Level) -> Item {
         palette.asked.set(String::new());
         palette.level.set(to);
     };
-    Item { group: "", name: name.into(), hint: String::new(), mark: Mark::More, words, run: Rc::new(run) }
+    Item { group: "", name: t!(name), hint: String::new(), mark: Mark::More, words, run: Rc::new(run) }
 }
 
 /// Stays open, to see it change.
@@ -164,11 +166,11 @@ fn switch(group: &'static str, name: &'static str, words: &'static str, on: bool
         buzz();
         prefs::change(&set);
     };
-    Item { group, name: name.into(), hint: String::new(), mark: Mark::On(on), words, run: Rc::new(run) }
+    Item { group, name: t!(name), hint: String::new(), mark: Mark::On(on), words, run: Rc::new(run) }
 }
 
 fn looks(group: &'static str, now: Look, set: impl Fn(&mut Prefs, Look) + Copy + 'static) -> Vec<Item> {
-    [("跟随系统", "system auto", Look::Auto), ("浅色", "light", Look::Light), ("深色", "dark", Look::Dark)]
+    [("common.as_system", "system auto", Look::Auto), ("common.light", "light", Look::Light), ("common.dark", "dark", Look::Dark)]
         .map(|(name, words, look)| switch(group, name, words, now == look, move |p| set(p, look)))
         .into()
 }
@@ -177,39 +179,39 @@ fn commands(home: &Home) -> Vec<Item> {
     let computers = store::computers();
     let mut all = Vec::new();
     if computers.iter().any(|c| c.state.sessions.iter().flatten().next().is_some()) {
-        all.push(more("前往标签…", "go tab session", Level::Tabs));
+        all.push(more("palette.go_to_tab", "go tab session", Level::Tabs));
     }
     if computers.iter().any(|c| c.state.phase == Phase::Online && !store::is_here(&c.computer.id)) {
-        all.push(more("打开电脑屏幕…", "screen desktop remote", Level::Screens));
+        all.push(more("palette.open_screen", "screen desktop remote", Level::Screens));
     }
     if computers.iter().any(|c| c.state.phase == Phase::Online) {
-        all.push(more("新建会话…", "new session", Level::Sessions));
+        all.push(more("palette.new_session", "new session", Level::Sessions));
     }
     for live in computers.iter().filter(|c| c.state.phase == Phase::Off) {
         let (id, card) = (live.computer.id.clone(), home.card);
-        all.push(item("", format!("连接 {}", live.shown_name()), "connect computer host", move || home::join(&id, card)));
+        all.push(item("", t!("palette.connect", name = live.shown_name()), "connect computer host", move || home::join(&id, card)));
     }
     let (card, setting, page, needs) = (home.card, home.setting, home.page, home.needs.clone());
-    all.push(item("", "切换动态列表", "activity", move || needs()));
-    all.push(item("", "添加电脑", "add computer host", move || card.set(Some(Card::New))));
-    all.push(item("", "刷新", "refresh reload", || {
+    all.push(item("", t!("palette.activity"), "activity", move || needs()));
+    all.push(item("", t!("common.add_computer"), "add computer host", move || card.set(Some(Card::New))));
+    all.push(item("", t!("palette.refresh"), "refresh reload", || {
         for computer in store::computers() {
             store::retry(&computer.computer.id);
             computer.host.refresh();
         }
     }));
     let prefs = prefs::with(Prefs::clone);
-    all.extend(looks("外观", prefs.look, |p, look| p.look = look));
-    all.push(Item { group: "终端", ..more("终端主题…", "theme color", Level::Themes) });
-    all.push(switch("终端", "提高文字对比度", "contrast", prefs.contrast, |p| p.contrast = !p.contrast));
-    all.push(switch("终端", "光标平滑移动", "cursor smooth glide", prefs.glide, |p| p.glide = !p.glide));
-    all.push(switch("终端", "光标闪烁", "cursor blink", prefs.blinks, |p| p.blinks = !p.blinks));
-    all.push(switch("键盘", "显示按键栏", "key bar", prefs.keys, |p| p.keys = !p.keys));
-    all.push(switch("键盘", "记住键盘是否打开", "keep keyboard", prefs.keeps, |p| p.keeps = !p.keeps));
-    all.push(switch("键盘", "触感反馈", "haptic feedback", prefs.haptic, |p| p.haptic = !p.haptic));
-    all.push(item("设置", "设置", "settings", move || setting.set(true)));
+    all.extend(looks("common.looks", prefs.look, |p, look| p.look = look));
+    all.push(Item { group: "common.terminal", ..more("palette.theme", "theme color", Level::Themes) });
+    all.push(switch("common.terminal", "palette.contrast", "contrast", prefs.contrast, |p| p.contrast = !p.contrast));
+    all.push(switch("common.terminal", "palette.glide", "cursor smooth glide", prefs.glide, |p| p.glide = !p.glide));
+    all.push(switch("common.terminal", "palette.blink", "cursor blink", prefs.blinks, |p| p.blinks = !p.blinks));
+    all.push(switch("common.keyboard", "palette.keys", "key bar", prefs.keys, |p| p.keys = !p.keys));
+    all.push(switch("common.keyboard", "palette.keeps", "keep keyboard", prefs.keeps, |p| p.keeps = !p.keeps));
+    all.push(switch("common.keyboard", "common.haptic", "haptic feedback", prefs.haptic, |p| p.haptic = !p.haptic));
+    all.push(item("common.settings", t!("common.settings"), "settings", move || setting.set(true)));
     for to in Page::ALL.iter().copied().flatten().copied() {
-        all.push(item("设置", format!("设置：{}", to.name()), "settings", move || {
+        all.push(item("common.settings", t!("palette.setting", name = to.name()), "settings", move || {
             page.set(Some(to));
             setting.set(true);
         }));
@@ -228,7 +230,7 @@ fn tabs() -> Vec<Item> {
                 let shown = home::row_of(live, &live.state.offer.home, session, tab);
                 let name = format!("{} {}", shown.title, shown.path);
                 let computer = live.computer.id.clone();
-                let mut row = item("标签", name.trim(), "", move || store::push(Route::Pane { computer: computer.clone(), at: at.clone() }));
+                let mut row = item("palette.tabs", name.trim(), "", move || store::push(Route::Pane { computer: computer.clone(), at: at.clone() }));
                 row.hint = if many { format!("{} · {}", live.shown_name(), session.name) } else { session.name.clone() };
                 all.push(row);
             }
@@ -248,7 +250,7 @@ fn list(home: &Home, level: Level, asked: &str) -> Vec<Item> {
             .filter(|c| !store::is_here(&c.computer.id))
             .map(|live| {
                 let id = live.computer.id.clone();
-                item("屏幕", live.shown_name(), "", move || store::push(Route::Desk { computer: id.clone() }))
+                item("palette.screens", live.shown_name(), "", move || store::push(Route::Desk { computer: id.clone() }))
             })
             .collect(),
         Level::Sessions => online()
@@ -261,16 +263,20 @@ fn list(home: &Home, level: Level, asked: &str) -> Vec<Item> {
                 ];
                 has.into_iter().filter(|(_, has)| *has).map(move |(source, _)| {
                     let id = live.computer.id.clone();
-                    let mut row = item("新建会话", source.name(), "", move || store::new_session(&id, source));
+                    let mut row = item("common.new_session", source.name(), "", move || store::new_session(&id, source));
                     row.hint = live.shown_name();
                     row
                 })
             })
             .collect(),
-        Level::Themes => looks("终端主题", prefs::with(|p| p.theme), |p, look| p.theme = look),
+        Level::Themes => looks("common.terminal_theme", prefs::with(|p| p.theme), |p, look| p.theme = look),
     };
     let words: Vec<String> = asked.to_lowercase().split_whitespace().map(str::to_owned).collect();
-    all.into_iter().filter(|i| fits(&words, &format!("{} {} {} {}", i.name, i.hint, i.words, i.group))).collect()
+    all.into_iter().filter(|i| fits(&words, &format!("{} {} {} {}", i.name, i.hint, i.words, heading(i.group)))).collect()
+}
+
+fn heading(group: &str) -> String {
+    if group.is_empty() { String::new() } else { t!(group) }
 }
 
 /// All that was typed is in it, in any order.
@@ -338,7 +344,7 @@ fn panel(palette: Palette, home: Home) -> impl IntoElement {
             .active(|s| s.bg(PRESSED))
             .role(AccessibilityRole::Button)
             .label(match item.mark {
-                Mark::On(true) => format!("{}，已选", item.name),
+                Mark::On(true) => t!("palette.chosen", name = item.name),
                 _ => item.name.clone(),
             })
             .on_press(move || run(palette))
@@ -354,14 +360,14 @@ fn panel(palette: Palette, home: Home) -> impl IntoElement {
         let found = list(&home, level.get(), asked.with(|a| a.clone()).trim());
         let mut out: Vec<AnyElement> = Vec::new();
         if found.is_empty() {
-            out.push(text("没有找到").mx(px(20.0)).my(px(18.0)).text_size(px(15.0)).text_color(INK2).into_element());
+            out.push(text(|| t!("palette.none")).mx(px(20.0)).my(px(18.0)).text_size(px(15.0)).text_color(INK2).into_element());
         }
         let mut group = "";
         for (at, item) in found.into_iter().enumerate() {
             if item.group != group {
                 group = item.group;
                 out.push(
-                    text(group)
+                    text(move || heading(group))
                         .ml(px(20.0))
                         .mt(px(if at == 0 { 4.0 } else { 14.0 }))
                         .mb(px(4.0))
@@ -400,7 +406,7 @@ fn panel(palette: Palette, home: Home) -> impl IntoElement {
                     when(move || level.get() != Level::Top, move || {
                         view()
                             .role(AccessibilityRole::Button)
-                            .label("返回命令")
+                            .label(|| t!("palette.back"))
                             .hit_slop(EdgeInsets { top: px(12.0), bottom: px(12.0), left: px(12.0), right: px(8.0) })
                             .on_press(back)
                             .child(icon(BACK, 17.0, BLUE))
@@ -418,15 +424,15 @@ fn panel(palette: Palette, home: Home) -> impl IntoElement {
                                 (item.run)(palette);
                             }
                         })
-                        .placeholder(move || match level.get() {
-                            Level::Top => "搜索命令、会话、标签",
-                            Level::Tabs => "搜索标签",
-                            Level::Screens => "搜索电脑",
-                            Level::Sessions => "搜索电脑或会话类型",
-                            Level::Themes => "搜索终端主题",
-                        })
+                        .placeholder(move || t!(match level.get() {
+                            Level::Top => "palette.search",
+                            Level::Tabs => "palette.search.tabs",
+                            Level::Screens => "palette.search.computers",
+                            Level::Sessions => "palette.search.sessions",
+                            Level::Themes => "palette.search.themes",
+                        }))
                         .placeholder_color(quiet_ink)
-                        .label("搜索命令")
+                        .label(|| t!("palette.search.commands"))
                         .return_key_type(ReturnKeyType::Go)
                         .auto_capitalize(AutoCapitalize::None)
                         .auto_correct(false)
@@ -445,7 +451,7 @@ fn panel(palette: Palette, home: Home) -> impl IntoElement {
                 .justify_center()
                 .active(|s| s.opacity(0.6))
                 .role(AccessibilityRole::Button)
-                .label("关闭命令面板")
+                .label(|| t!("palette.close"))
                 .on_press(move || palette.hide())
                 .child(icon(CLOSE, 17.0, INK)),
         );

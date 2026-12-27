@@ -1,0 +1,12 @@
+[package]
+name = "comet-tailnet"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "The iPhone's own place on a tailnet, from the Go library in net/. Empty where that was not built."
+
+[dependencies]
+libc = "0.2"
+serde.workspace = true
+serde_json.workspace = true

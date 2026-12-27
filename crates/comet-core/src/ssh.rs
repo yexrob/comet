@@ -300,9 +300,13 @@ impl Ssh {
 
     /// Connects to a port of the computer's own.
     pub async fn tcp(&self, port: u16) -> Result<BoxPipe> {
+        self.tcp_at("127.0.0.1", port).await
+    }
+
+    pub async fn tcp_at(&self, address: &str, port: u16) -> Result<BoxPipe> {
         let channel = self
             .handle
-            .channel_open_direct_tcpip("127.0.0.1", u32::from(port), "127.0.0.1", 0)
+            .channel_open_direct_tcpip(address, u32::from(port), "127.0.0.1", 0)
             .await?;
         Ok(stream(channel))
     }

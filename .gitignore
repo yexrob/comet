@@ -1,4 +1,7 @@
 .nsh/
 target/
+/crates/comet-host/tmux/tmux
+/crates/comet-host/tmux/LICENSES
 .wrangler/
 .DS_Store
+/net/out

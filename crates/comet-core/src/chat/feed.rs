@@ -1,10 +1,10 @@
 //! Finds which agent runs in a terminal and follows what it records.
 
-use std::{collections::{HashMap, HashSet}, sync::Arc, time::Duration};
+use std::{collections::{HashMap, HashSet}, io::Write, sync::Arc, time::Duration};
 
 use serde_json::Value;
 use tokio::{
-    io::{AsyncBufReadExt, BufReader},
+    io::{AsyncBufRead, AsyncBufReadExt, BufReader},
     sync::watch,
 };
 
@@ -26,9 +26,14 @@ const OUTPUT: usize = 4_000;
 /// Prints the conversation and what is added to it, whole lines only. Its own
 /// words start with a capital: `A` and the agent, `S` and a state of the
 /// session, `D` and the folder of its agent if that is not the usual one,
-/// `C` and the folder it works in, `T` and its clock, `N` and an offset when a conversation starts (over), there, `E`
-/// after the lines there are for now, `H` to notice a connection that has
-/// gone, `X` at the end. The conversation's lines start with `{`.
+/// `C` and the folder it works in, `T` and its clock, `N` when a conversation
+/// starts (over), with the offset it is read from and its file, `Z` before
+/// lines that are packed, `E` after the lines there are for now, with the
+/// offset they end at, `H` to notice a connection that has gone, `X` at the
+/// end. The conversation's lines start with `{`.
+///
+/// What was read of a file before (`known`, up to `at`) is not sent again: all
+/// there is of a dozen conversations takes minutes on a phone's network.
 ///
 /// An agent's part finds its process (`pid`), and defines `look`, which sets
 /// `log` to the conversation's file once there is one, and `only`, which
@@ -46,7 +51,11 @@ case $seat in ''|'?'|'??') bye ;; esac
 given() {
   { tr '\0' '\n' < "/proc/$2/environ" || ps eww -o command= -p "$2" | tr ' ' '\n'; } 2>/dev/null | sed -n "s/^$1=//p" | tail -n 1
 }
-pid= log= off=-1 n=0 told=
+# Much at once goes packed.
+send() {
+  if [ "$1" -gt 20000 ] && command -v gzip >/dev/null; then echo Z && gzip -c; else cat; fi
+}
+pid= log= off=-1 n=0 told= known=@LOG@ rest=@AT@
 @CLAUDE@
 [ -n "$pid" ] || {
 :
@@ -61,7 +70,11 @@ echo "T $(date +%s)"
 while kill -0 "$pid" 2>/dev/null; do
   was=$log
   look
-  [ "$was" = "$log" ] || off=-1
+  [ "$was" = "$log" ] || {
+    off=-1
+    [ -n "$known" ] && [ "$log" = "$known" ] && off=$rest
+    known=
+  }
   if [ -n "$log" ]; then
     size=$(wc -c < "$log" 2>/dev/null | tr -d ' ')
     size=${size:-0}
@@ -69,15 +82,15 @@ while kill -0 "$pid" 2>/dev/null; do
     if [ "$size" -gt 0 ] && [ "$size" != "$off" ] && [ -z "$(tail -c "+$size" "$log" | head -c 1)" ]; then
       if [ "$off" -lt 0 ] || [ "$size" -lt "$off" ]; then
         from=$((size > @SEARCHED@ ? size - @SEARCHED@ : 0))
-        echo "N$from" || exit
+        echo "N$from $log" || exit
         # A first line that lost its start is made harmless, not taken for
         # one of the words above.
         tail -c "+$((from + 1))" "$log" | head -c "$((size - from))" | only | tail -c @RECENT@ |
-          LC_ALL=C sed '1s/^[^{]*//'
+          LC_ALL=C sed '1s/^[^{]*//' | send "$((size - from))"
       else
-        tail -c "+$((off + 1))" "$log" | head -c "$((size - off))" | only
+        tail -c "+$((off + 1))" "$log" | head -c "$((size - off))" | only | send "$((size - off))"
       fi
-      echo E || exit
+      echo "E$size" || exit
       off=$size
       told=1
     fi
@@ -101,54 +114,144 @@ pub(super) trait Reader: Send {
     fn line(&mut self, line: &[u8]) -> bool;
 }
 
-/// Follows the conversation in a terminal, named by its device or by a
-/// process in it. Returns when the agent ends.
-pub(crate) async fn follow(ssh: &Ssh, seat: &str, talk: &watch::Sender<Talk>) -> Result<()> {
-    if !seat.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'/') {
-        return Err(Fault::Remote("not a terminal".into()));
+/// What was read of a conversation, to go on from there after a break.
+#[derive(Default)]
+pub(crate) struct Kept {
+    /// The agent, as the script names it.
+    agent: Vec<u8>,
+    reader: Option<Box<dyn Reader>>,
+    /// The file, and how much of it was read.
+    log: Option<(String, u64)>,
+    /// All there was has been read once.
+    whole: bool,
+}
+
+impl Kept {
+    /// Whether the line says which agent it is. Another starts over.
+    fn meet(&mut self, line: &[u8]) -> bool {
+        let mut reader: Box<dyn Reader> = match line {
+            b"A claude\n" => Box::<claude::Reader>::default(),
+            b"A codex\n" => Box::<codex::Reader>::default(),
+            b"A comet\n" => Box::<open::Reader>::default(),
+            _ => return false,
+        };
+        if self.agent != line {
+            reader.page().talk.unsaid = line == b"A codex\n";
+            *self = Self { agent: line.into(), reader: Some(reader), log: None, whole: false };
+        }
+        true
     }
-    let script = FOLLOW
+}
+
+/// Lines on their way. They count once all are there: a break in between
+/// would leave some that come again.
+#[derive(Default)]
+struct Batch {
+    lines: Vec<u8>,
+    /// They begin a conversation, not at its start (`cut`), in this file.
+    begins: Option<(bool, String)>,
+}
+
+impl Batch {
+    /// Gives them to the reader; `end` is where in the file they end.
+    fn read(&mut self, reader: &mut dyn Reader, log: &mut Option<(String, u64)>, end: Option<u64>) {
+        let mut first = false;
+        let begins = self.begins.take();
+        if let Some((cut, _)) = &begins {
+            reader.restart();
+            reader.page().talk.cut = *cut;
+            reader.page().talk.unsaid = false;
+            first = true;
+        }
+        for line in self.lines.split_inclusive(|b| *b == b'\n').filter(|l| matches!(l[0], b'{' | b'\n')) {
+            let whole = reader.line(line);
+            reader.page().talk.cut |= std::mem::take(&mut first) && !whole;
+        }
+        self.lines.clear();
+        match (begins, log, end) {
+            (Some((_, file)), log, Some(end)) => *log = Some((file, end)),
+            (None, Some((_, at)), Some(end)) => *at = end,
+            _ => {}
+        }
+    }
+}
+
+/// Reads one packed file from the pipe, and nothing after it.
+async fn unpack(pipe: &mut (impl AsyncBufRead + Unpin), to: &mut Vec<u8>) -> Result<()> {
+    let mut packed = flate2::write::GzDecoder::new(to);
+    loop {
+        let come = pipe.fill_buf().await?;
+        if come.is_empty() {
+            return Err(Fault::Lost);
+        }
+        // Something always follows, and is not taken.
+        let taken = packed.write(come)?;
+        if taken == 0 {
+            packed.finish()?;
+            return Ok(());
+        }
+        pipe.consume(taken);
+    }
+}
+
+/// [`FOLLOW`] for this terminal, from this place in this file.
+pub(super) fn script(seat: &str, log: &str, at: u64) -> String {
+    FOLLOW
         .replace("@CLAUDE@", &claude::FIND.replace("@ONLY@", claude::ONLY))
         .replace("@CODEX@", codex::FIND)
         .replace("@OPEN@", open::FIND)
         .replace("@SEAT@", seat)
         .replace("@RECENT@", &RECENT.to_string())
-        .replace("@SEARCHED@", &SEARCHED.to_string());
-    let quoted = script.replace('\'', r"'\''");
+        .replace("@SEARCHED@", &SEARCHED.to_string())
+        .replace("@AT@", &at.to_string())
+        .replace("@LOG@", &quote(log))
+}
+
+/// Follows the conversation in a terminal, named by its device or by a
+/// process in it, from where it was `kept`. Returns when the agent ends.
+pub(crate) async fn follow(ssh: &Ssh, seat: &str, talk: &watch::Sender<Talk>, kept: &mut Kept) -> Result<()> {
+    if !seat.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'/') {
+        return Err(Fault::Remote("not a terminal".into()));
+    }
+    let (log, at) = kept.log.as_ref().map_or(("", 0), |(log, at)| (&log[..], *at));
+    let quoted = script(seat, log, at).replace('\'', r"'\''");
     let mut pipe = BufReader::with_capacity(1 << 16, ssh.spawn(&format!("/bin/sh -c '{quoted}'")).await?);
-    let mut reader: Option<Box<dyn Reader>> = None;
-    let mut first = false;
-    // Until all there is was read once, what is shown stays.
-    let mut whole = false;
+    let (mut met, mut caught_up) = (false, false);
+    let mut batch = Batch::default();
     let mut line = Vec::new();
     loop {
         line.clear();
         if pipe.read_until(b'\n', &mut line).await? == 0 {
             return Err(Fault::Lost);
         }
-        let Some(reader) = &mut reader else {
-            reader = match &line[..] {
-                b"A claude\n" => Some(Box::<claude::Reader>::default()),
-                b"A codex\n" => Some(Box::<codex::Reader>::default()),
-                b"A comet\n" => Some(Box::<open::Reader>::default()),
-                b"X\n" => return Err(Fault::Remote("no conversation here".into())),
-                _ => None,
-            };
-            if let (b"A codex\n", Some(reader)) = (&line[..], &mut reader) {
-                reader.page().talk.unsaid = true;
+        if !met {
+            if line == b"X\n" {
+                if kept.reader.is_none() {
+                    return Err(Fault::Remote("no conversation here".into()));
+                }
+                // Its agent ended while nobody looked.
+                talk.send_modify(|t| t.mood = Mood::Gone);
+                return Ok(());
             }
+            met = kept.meet(&line);
             continue;
-        };
+        }
+        let Kept { reader: Some(reader), log, whole, .. } = &mut *kept else { unreachable!("it was met") };
+        // What comes first was written while nobody looked.
+        reader.page().live = caught_up;
         match line[0] {
-            // Shown at the end of the batch, not line by line.
             b'{' | b'\n' => {
-                let whole = reader.line(&line);
-                reader.page().talk.cut |= std::mem::take(&mut first) && !whole;
+                batch.lines.extend_from_slice(&line);
+                continue;
+            }
+            b'Z' => {
+                unpack(&mut pipe, &mut batch.lines).await?;
                 continue;
             }
             b'S' => {
                 reader.session(line.get(2..).unwrap_or_default());
-                if !whole {
+                // Until all there is was read once, what is shown stays.
+                if !*whole {
                     continue;
                 }
             }
@@ -158,7 +261,8 @@ pub(crate) async fn follow(ssh: &Ssh, seat: &str, talk: &watch::Sender<Talk>) ->
             }
             b'C' => {
                 let cwd = String::from_utf8_lossy(&line[1..]).trim().to_owned();
-                if cwd.starts_with('/') {
+                // It may have gone elsewhere since it began.
+                if cwd.starts_with('/') && log.is_none() {
                     reader.page().enter(&cwd);
                 }
                 continue;
@@ -169,21 +273,23 @@ pub(crate) async fn follow(ssh: &Ssh, seat: &str, talk: &watch::Sender<Talk>) ->
                 continue;
             }
             b'N' => {
-                reader.restart();
-                reader.page().talk.cut = line != b"N0\n";
-                reader.page().talk.unsaid = false;
-                first = true;
+                let begins = String::from_utf8_lossy(&line[1..]);
+                let (from, file) = begins.trim_end_matches('\n').split_once(' ').unwrap_or((&begins, ""));
+                batch = Batch { lines: Vec::new(), begins: Some((from != "0", file.to_owned())) };
                 continue;
             }
-            b'E' if !whole => {
-                whole = true;
+            b'E' => {
+                let end = std::str::from_utf8(&line[1..]).ok().and_then(|at| at.trim().parse().ok());
+                batch.read(&mut **reader, log, end);
+                caught_up = true;
                 reader.page().live = true;
-                // Else what the agent made would come a moment after the rest.
-                reader.page().settle(ssh).await;
-                let by = shift(&talk.borrow().items, &reader.page().talk.items);
-                reader.page().rebase(by);
+                if !std::mem::replace(whole, true) {
+                    // Else what the agent made would come a moment after the rest.
+                    reader.page().settle(ssh).await;
+                    let by = shift(&talk.borrow().items, &reader.page().talk.items);
+                    reader.page().rebase(by);
+                }
             }
-            b'E' => {}
             b'X' => {
                 reader.page().talk.mood = Mood::Gone;
                 talk.send_replace(reader.page().talk.clone());

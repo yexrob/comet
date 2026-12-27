@@ -13,6 +13,7 @@ use crate::{
     scan::{Scan, scan},
     store::{self, Computer},
     ui::*,
+    words::t,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -95,7 +96,7 @@ fn body(card: Card, shown: Signal<Option<Card>>, made: Signal<Option<String>>, l
         user: text_of(|c| c.user.clone()),
         secret: signal(String::new()),
         by_key: signal(false),
-        name: text_of(|c| c.name.clone()),
+        name: signal(untracked(|| old.as_ref().map(Computer::shown_name).unwrap_or_default())),
         icon: signal(old.as_ref().map(Computer::icon).unwrap_or_else(|| "laptop".to_owned())),
         failed: signal(None),
     };
@@ -230,7 +231,7 @@ fn body(card: Card, shown: Signal<Option<Card>>, made: Signal<Option<String>>, l
                         .bg(SHEET_CARD)
                         .active(|s| s.opacity(0.6))
                         .role(AccessibilityRole::Button)
-                        .label("返回扫码")
+                        .label(|| t!("card.back"))
                         .on_press(move || {
                             dismiss_keyboard();
                             by_hand.set(false);
@@ -252,13 +253,13 @@ fn guess(os: &str, name: &str) -> &'static str {
     }
 }
 
-fn heading(title: &'static str, line: impl Into<SharedString>) -> impl IntoElement {
+fn heading(title: &'static str, line: impl IntoReactive<SharedString>) -> impl IntoElement {
     view()
         .items_center()
         .pb(px(22.0))
-        .child(text(title).text_size(px(21.0)).font_weight(FontWeight::SEMIBOLD))
+        .child(text(move || t!(title)).text_size(px(21.0)).font_weight(FontWeight::SEMIBOLD))
         .child(
-            text(line.into())
+            text(line)
                 .mt(px(10.0))
                 .max_w(px(290.0))
                 .text_center()
@@ -268,7 +269,8 @@ fn heading(title: &'static str, line: impl Into<SharedString>) -> impl IntoEleme
         )
 }
 
-/// The other choice: a glass button as wide as the main one.
+/// The other choice: a glass button as wide as the main one. `label` is the
+/// key of its words.
 pub fn plain_button(label: &'static str, press: impl Fn() + 'static) -> View {
     view()
         .h(px(54.0))
@@ -280,11 +282,11 @@ pub fn plain_button(label: &'static str, press: impl Fn() + 'static) -> View {
         .bg(SHEET_CARD)
         .role(AccessibilityRole::Button)
         .on_press(press)
-        .child(text(label).text_size(px(17.0)).font_weight(FontWeight::MEDIUM))
+        .child(text(move || t!(label)).text_size(px(17.0)).font_weight(FontWeight::MEDIUM))
 }
 
 fn label(of: &'static str) -> impl IntoElement {
-    text(of).px(px(14.0)).mt(px(15.0)).mb(px(7.0)).text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD)
+    text(move || t!(of)).px(px(14.0)).mt(px(15.0)).mb(px(7.0)).text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD)
 }
 
 fn field(name: &'static str, hint: &'static str, value: Signal<String>, secret: bool, keyboard: KeyboardType) -> impl IntoElement {
@@ -293,9 +295,9 @@ fn field(name: &'static str, hint: &'static str, value: Signal<String>, secret: 
         .keyboard_type(keyboard)
         .value(move || value.get())
         .on_change(move |text: &str| value.set(text.to_owned()))
-        .placeholder(hint)
+        .placeholder(move || t!(hint))
         .placeholder_color(quiet_ink)
-        .label(name)
+        .label(move || t!(name))
         .auto_capitalize(AutoCapitalize::None)
         .auto_correct(false)
         .h(px(50.0))
@@ -324,7 +326,7 @@ fn choice(names: [&'static str; 2], second: Signal<bool>, frame: ElementRef) -> 
                     second.set(at);
                 }
             })
-            .child(text(names[usize::from(at)]).text_size(px(15.0)))
+            .child(text(move || t!(names[usize::from(at)])).text_size(px(15.0)))
     };
     view()
         .flex_row()
@@ -359,7 +361,7 @@ fn scan_first(
         spawn(async move {
             match Invite::from_link(&clipboard_text().await) {
                 Some(invite) => pasted(invite),
-                None => failed.set(Some("剪贴板里没有配对链接。先在那台 Mac 的 Comet 里点“复制链接”".into())),
+                None => failed.set(Some(t!("card.no_link"))),
             }
         });
     };
@@ -368,9 +370,9 @@ fn scan_first(
             match scan().await {
                 Scan::Link(link) => match Invite::from_link(&link) {
                     Some(invite) => paired(invite),
-                    None => failed.set(Some("这不是 Comet 的二维码".into())),
+                    None => failed.set(Some(t!("common.not_a_code"))),
                 },
-                Scan::NotAllowed => failed.set(Some("在“设置”里允许 Comet 使用相机，再试一次".into())),
+                Scan::NotAllowed => failed.set(Some(t!("card.no_camera"))),
                 Scan::Nothing => {}
             }
         });
@@ -384,7 +386,7 @@ fn scan_first(
             .active(|s| s.opacity(0.5))
             .role(AccessibilityRole::Button)
             .on_press(move || press())
-            .child(text(label).text_size(px(16.0)).text_color(BLUE))
+            .child(text(move || t!(label)).text_size(px(16.0)).text_color(BLUE))
     };
     let step = |n: &'static str, line: &'static str| {
         view()
@@ -399,32 +401,32 @@ fn scan_first(
                     .bg(FIELD)
                     .child(text(n).text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD)),
             )
-            .child(text(line).flex_1().text_size(px(16.0)).line_height(px(24.0)))
+            .child(text(move || t!(line)).flex_1().text_size(px(16.0)).line_height(px(24.0)))
     };
     view()
-        .child(heading("添加电脑", "配对一次，终端、对话和屏幕就都连上了。"))
+        .child(heading("common.add_computer", || t!("card.hint")))
         .child(
             view()
                 .gap(px(13.0))
                 .px(px(10.0))
                 .pt(px(4.0))
                 .pb(px(24.0))
-                .child(step("1", if scans { "在 Mac 上打开 Comet" } else { "在另一台 Mac 上打开 Comet" }))
-                .child(step("2", if scans { "点菜单栏里的 Comet，按提示操作" } else { "点菜单栏里的 Comet，再点“配对新设备”，复制链接" }))
-                .child(step("3", if scans { "用这台 iPhone 扫它" } else { "把链接发到这台 Mac，复制后点下面的按钮" })),
+                .child(step("1", if scans { "card.scan.1" } else { "card.paste.1" }))
+                .child(step("2", if scans { "card.scan.2" } else { "card.paste.2" }))
+                .child(step("3", if scans { "card.scan.3" } else { "card.paste.3" })),
         )
         .child(dynamic(move || {
             failed.get().map(|why| text(why).text_center().pb(px(14.0)).text_color(RED).text_size(px(15.0)))
         }))
         .child(if scans {
-            main_button("扫码配对", || true, press).into_element()
+            main_button("card.scan", || true, press).into_element()
         } else {
-            main_button("粘贴配对链接", || true, paste).into_element()
+            main_button("card.paste", || true, paste).into_element()
         })
-        .child(scans.then(|| other("粘贴配对链接", Rc::new(paste)).mt(px(6.0))))
-        .child(other("没有装 Comet？用 SSH 连接", Rc::new(by_hand)).mt(px(if scans { -6.0 } else { 6.0 })))
+        .child(scans.then(|| other("card.paste", Rc::new(paste)).mt(px(6.0))))
+        .child(other("card.by_ssh", Rc::new(by_hand)).mt(px(if scans { -6.0 } else { 6.0 })))
         // A phone swipes it away.
-        .child(on_mac().then(|| plain_button("取消", leave)))
+        .child(on_mac().then(|| plain_button("common.cancel", leave)))
 }
 
 /// Any page could hold such a link, so nothing is done before a yes.
@@ -436,11 +438,11 @@ fn meant(
 ) -> impl IntoElement {
     let name = invite.as_ref().map(|i| i.name.clone()).unwrap_or_default();
     view()
-        .child(text("配对这台电脑？").text_center().text_size(px(16.0)).text_color(INK2))
+        .child(text(|| t!("card.pair")).text_center().text_size(px(16.0)).text_color(INK2))
         // What is to be recognized.
         .child(text(name).text_center().mt(px(8.0)).mb(px(12.0)).text_size(px(24.0)).font_weight(FontWeight::SEMIBOLD))
         .child(
-            text(if on_mac() { "请确认这个链接来自你自己的电脑。" } else { "只在这个二维码或链接来自你自己的电脑时继续。" })
+            text(|| t!(if on_mac() { "card.pair.link" } else { "card.pair.code" }))
                 .text_center()
                 .pb(px(22.0))
                 .text_size(px(15.0))
@@ -449,31 +451,32 @@ fn meant(
         .child(dynamic(move || {
             failed.get().map(|why| text(why).text_center().pb(px(14.0)).text_color(RED).text_size(px(15.0)))
         }))
-        .child(main_button("配对", || true, move || {
+        .child(main_button("common.pair", || true, move || {
             if let Some(invite) = invite.clone() {
                 paired(invite);
             }
         }))
-        .child(plain_button("取消", leave))
+        .child(plain_button("common.cancel", leave))
 }
 
 /// What can be changed of a paired computer.
 fn paired_form(old: Computer, draft: Draft, leave: impl Fn() + Copy + 'static) -> impl IntoElement {
     let (id, gone_id) = (old.id.clone(), old.id.clone());
     let mine = store::is_here(&id);
-    let line = if mine { "就是你现在用的这台，不用配对，也不用打开远程登录。" } else { "已配对。换了网络也能找到它，不用改地址。" };
+    let line = move || t!(if mine { "card.mine" } else { "card.paired" });
+    let shown = untracked(|| old.shown_name());
     let save = move || {
         let named = draft.name.get_untracked().trim().to_owned();
-        store::dress(&id, if named.is_empty() { old.name.clone() } else { named }, draft.icon.get_untracked());
+        store::dress(&id, if named.is_empty() || named == shown { old.name.clone() } else { named }, draft.icon.get_untracked());
         dismiss_keyboard();
         leave();
     };
     view()
-        .child(heading("编辑电脑", line))
-        .child(label("名字"))
-        .child(field("名字", "给它起个名字", draft.name, false, KeyboardType::Default))
+        .child(heading("common.edit_computer", line))
+        .child(label("common.name"))
+        .child(field("common.name", "card.name.hint", draft.name, false, KeyboardType::Default))
         .child(pictures(draft.icon).mt(px(14.0)))
-        .child(main_button("保存", || true, save).mt(px(22.0)))
+        .child(main_button("common.save", || true, save).mt(px(22.0)))
         .child((!mine).then(|| gone(gone_id, signal(false), leave)))
 }
 
@@ -502,14 +505,14 @@ fn form(
             _ => (whole.clone(), Some(22)),
         };
         let Some(port) = port else {
-            return failed.set(Some("端口不是数字".into()));
+            return failed.set(Some(t!("card.bad_port")));
         };
         let text = secret.get_untracked();
         // Left empty, the saved one stays.
         let auth = match () {
             () if by_key.get_untracked() => match keychain::phone_key() {
                 Ok(key) => Some(Auth::Key(key)),
-                Err(why) => return failed.set(Some(format!("无法存进钥匙串：{why}"))),
+                Err(why) => return failed.set(Some(t!("common.keychain_full", why = why))),
             },
             () if text.is_empty() => None,
             () if text.contains("PRIVATE KEY-----") => Some(Auth::Key(text)),
@@ -538,37 +541,37 @@ fn form(
                 failed.set(None);
                 connect(id, !is_old);
             }
-            Err(why) => failed.set(Some(format!("无法存进钥匙串：{why}"))),
+            Err(why) => failed.set(Some(t!("common.keychain_full", why = why))),
         }
     };
     view()
         .child(heading(
-            if is_old { "编辑电脑" } else { "用 SSH 连接" },
-            "Tailscale 名称、IP 或域名都可以。电脑上要打开“远程登录”。",
+            if is_old { "common.edit_computer" } else { "card.ssh" },
+            || t!("card.ssh.hint"),
         ))
         .child(is_old.then(|| {
             view()
-                .child(label("名字"))
-                .child(field("名字", "给它起个名字", draft.name, false, KeyboardType::Default))
+                .child(label("common.name"))
+                .child(field("common.name", "card.name.hint", draft.name, false, KeyboardType::Default))
                 .child(pictures(draft.icon).mt(px(14.0)))
         }))
-        .child(label("地址"))
-        .child(field("地址", "mac.local 或 100.64.0.2", address, false, KeyboardType::Url))
-        .child(label("用户名"))
-        .child(field("用户名", "电脑上的登录名", user, false, KeyboardType::Default))
-        .child(label("登录方式"))
-        .child(choice(["密码或私钥", "这台 iPhone 的密钥"], by_key, frame))
+        .child(label("card.address"))
+        .child(field("card.address", "card.address.hint", address, false, KeyboardType::Url))
+        .child(label("common.user"))
+        .child(field("common.user", "card.user.hint", user, false, KeyboardType::Default))
+        .child(label("card.sign_in"))
+        .child(choice(["card.by_password", "card.by_key"], by_key, frame))
         .child(view().h(px(10.0)))
         .child(
             when(move || by_key.get(), phone_key).otherwise(move || {
-                let hint = if is_old { "不填就用原来的" } else { "密码，或粘贴一把 SSH 私钥" };
-                field("密码", hint, secret, true, KeyboardType::Default)
+                let hint = if is_old { "card.password.old" } else { "card.password.hint" };
+                field("card.password", hint, secret, true, KeyboardType::Default)
             }),
         )
         .child(dynamic(move || {
             failed.get().map(|why| text(why).px(px(14.0)).pt(px(10.0)).text_color(RED).text_size(px(15.0)))
         }))
-        .child(main_button(if is_old { "保存" } else { "连接" }, ready, save).mt(px(22.0)))
+        .child(main_button(if is_old { "common.save" } else { "common.connect" }, ready, save).mt(px(22.0)))
         .child(removed.map(|id| gone(id, sure, leave)))
 }
 
@@ -589,7 +592,7 @@ fn gone(id: String, sure: Signal<bool>, leave: impl Fn() + Copy + 'static) -> im
                     }
                 })
                 .child(
-                    text(move || if sure.get() { "再点一次就删除" } else { "删除这台电脑" })
+                    text(move || t!(if sure.get() { "card.remove.sure" } else { "card.remove" }))
                         .text_size(px(17.0))
                         .text_color(RED),
                 )
@@ -600,7 +603,7 @@ fn phone_key() -> AnyElement {
     let copied = signal(false);
     let line = match keychain::phone_key().map(|key| comet_core::ssh::public_key(&key)) {
         Ok(Some(line)) => line,
-        _ => return text("钥匙串打不开，先用密码").px(px(14.0)).text_color(RED).into_element(),
+        _ => return text(|| t!("card.key.none")).px(px(14.0)).text_color(RED).into_element(),
     };
     let command = format!("mkdir -p ~/.ssh && echo '{line}' >> ~/.ssh/authorized_keys");
     view()
@@ -612,7 +615,7 @@ fn phone_key() -> AnyElement {
         .flex_row()
         .items_center()
         .child(
-            text("先在电脑上运行一次这条命令，它会认得这台 iPhone。")
+            text(|| t!("card.key.how"))
                 .flex_1()
                 .py(px(8.0))
                 .text_size(px(14.0))
@@ -621,7 +624,7 @@ fn phone_key() -> AnyElement {
         )
         .child(dynamic(move || {
             let command = command.clone();
-            home::small(if copied.get() { "已拷贝" } else { "拷贝命令" }, move || {
+            home::small(if copied.get() { "card.key.copied" } else { "card.key.copy" }, move || {
                 let _ = set_clipboard_text(command.clone());
                 buzz();
                 copied.set(true);
@@ -666,10 +669,10 @@ fn link(
                     () => round.border(px(2.0)).border_color(SHEET_LINE),
                 }
             }))
-            .child(text(name).text_size(px(16.5)).text_color(move || if at.get() >= n { INK } else { INK3 }))
+            .child(text(move || t!(name)).text_size(px(16.5)).text_color(move || if at.get() >= n { INK } else { INK3 }))
     };
     let paired = live.with_untracked(|l| l.as_ref().is_some_and(|l| l.computer.peer.is_some()));
-    let place = if paired { live.with_untracked(|l| l.as_ref().map(|l| l.computer.name.clone()).unwrap_or_default()) } else { draft.address.get_untracked() };
+    let place = if paired { live.with_untracked(|l| l.as_ref().map(|l| l.computer.shown_name()).unwrap_or_default()) } else { draft.address.get_untracked() };
     let place = if place.is_empty() {
         live.with_untracked(|l| l.as_ref().map(|l| l.computer.address.clone()).unwrap_or_default())
     } else {
@@ -677,16 +680,16 @@ fn link(
     };
     view()
         .child(when(move || fault.with(Option::is_none), || view().items_center().pt(px(22.0)).child(comet(76.0, SHEET))))
-        .child(dynamic(move || heading(if fault.with(Option::is_some) { "没有连上" } else { "正在连接" }, place.clone())))
+        .child(dynamic(move || heading(if fault.with(Option::is_some) { "common.not_reached" } else { "common.connecting" }, place.clone())))
         .child(
             view()
                 .gap(px(18.0))
                 .px(px(24.0))
                 .pt(px(6.0))
                 .pb(px(24.0))
-                .child(step(0, "找到电脑"))
-                .child(step(1, "验证身份"))
-                .child(step(2, "读取会话")),
+                .child(step(0, "card.finding"))
+                .child(step(1, "card.checking"))
+                .child(step(2, "card.reading")),
         )
         .child(dynamic(move || {
             fault.get().map(|why| {
@@ -694,9 +697,9 @@ fn link(
             })
         }))
         .child(when(move || fault.with(Option::is_some), move || {
-            main_button(if paired { "返回" } else { "返回修改" }, || true, back)
+            main_button(if paired { "common.back" } else { "card.back_to_edit" }, || true, back)
         })
-        .otherwise(move || plain_button("取消", back)))
+        .otherwise(move || plain_button("common.cancel", back)))
 }
 
 fn trust(linked: Signal<Option<String>>, answered: Signal<bool>, back: impl Fn() + Copy + 'static) -> impl IntoElement {
@@ -709,10 +712,7 @@ fn trust(linked: Signal<Option<String>>, answered: Signal<bool>, back: impl Fn()
     let command = format!("ssh-keygen -lf /etc/ssh/ssh_host_{kind}_key.pub");
     let (yes, no) = (live.clone(), live);
     view()
-        .child(heading(
-            "确认是这台电脑",
-            "第一次连接，请在电脑上运行下面的命令，核对指纹。以后指纹变了，Comet 会停下来提醒你。",
-        ))
+        .child(heading("card.trust", || t!("card.trust.how")))
         .child(
             view()
                 .rounded(px(22.0))
@@ -724,14 +724,14 @@ fn trust(linked: Signal<Option<String>>, answered: Signal<bool>, back: impl Fn()
                 .child(text(command).font_family("Menlo").text_size(px(12.0)).line_height(px(18.0)).text_color(INK2).select_text())
                 .child(text(print).font_family("Menlo").text_size(px(14.0)).line_height(px(23.0)).select_text()),
         )
-        .child(plain_button("取消", move || {
+        .child(plain_button("common.cancel", move || {
             if let Some(live) = &no {
                 live.host.answer(false);
             }
             back();
         }))
         .child(
-            main_button("一致，继续", || true, move || {
+            main_button("card.trust.yes", || true, move || {
                 if let Some(live) = &yes {
                     live.host.answer(true);
                 }
@@ -768,18 +768,19 @@ fn pictures(chosen: Signal<String>) -> View {
 fn done(linked: Signal<Option<String>>, draft: Draft, finish: impl Fn() + 'static) -> impl IntoElement {
     let id = linked.get_untracked().unwrap_or_default();
     let found = store::live_now(&id).map(|l| l.sources()).unwrap_or_default();
-    let line = if found.is_empty() {
-        "这台电脑上没有找到 Rex、tmux 或 herdr。先装一个，再回来看。".to_owned()
-    } else {
-        let names: Vec<_> = found.iter().map(|s| s.name()).collect();
-        format!("已找到 {}。选个名字和图标。", names.join(" 和 "))
+    let names: Vec<_> = found.iter().map(|s| s.name()).collect();
+    let line = move || match names[..] {
+        [] => t!("card.none_found"),
+        [one] => t!("card.found", names = one),
+        [a, b] => t!("card.found", names = t!("card.two", a = a, b = b)),
+        [a, b, c, ..] => t!("card.found", names = t!("card.three", a = a, b = b, c = c)),
     };
     view()
-        .child(heading("已连接", line))
+        .child(heading("common.connected", line))
         .child(pictures(draft.icon).mb(px(14.0)))
-        .child(field("名字", "名字", draft.name, false, KeyboardType::Default))
+        .child(field("common.name", "common.name", draft.name, false, KeyboardType::Default))
         .child(
-            main_button("完成", || true, move || {
+            main_button("card.done", || true, move || {
                 let name = draft.name.get_untracked().trim().to_owned();
                 let own = store::computer(&id).map(|c| c.address).unwrap_or_default();
                 store::dress(&id, if name.is_empty() { own } else { name }, draft.icon.get_untracked());

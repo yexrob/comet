@@ -1,0 +1,49 @@
+_version: 2
+
+# Something an agent made: a page, a picture, a table or a file.
+
+# Below its name: what it is.
+artifact.page: { en: Page on your computer, zh: 电脑上的网页 }
+artifact.address: { en: Web address, zh: 网址 }
+
+artifact.menu: { en: Artifact menu, zh: 产物菜单 }
+artifact.reload: { en: Reload, zh: 刷新 }
+artifact.wide: { en: Desktop width, zh: 电脑宽度 }
+artifact.safari: { en: Open in Safari, zh: 在 Safari 中打开 }
+artifact.path: { en: Copy path, zh: 复制路径 }
+artifact.copied: { en: Copied, zh: 已复制 }
+artifact.pop: { en: Pop-up, zh: 弹出显示 }
+artifact.others: { en: Artifacts in this session, zh: 这个会话的产物 }
+artifact.divider: { en: Split view divider, zh: 拖动分屏 }
+
+# A note on a page: a part of it is tapped, and what is written goes to the
+# agent as “Sign up” in Pricing: make it blue.
+artifact.pick: { en: Choose what you want changed, zh: 点一下要改的地方 }
+artifact.note: { en: "How should “%{what}” change?", zh: "“%{what}”想怎么改？" }
+artifact.say: { en: "“%{what}” in %{name}: %{line}", zh: "%{name}的“%{what}”：%{line}" }
+artifact.sent: { en: "Sent to %{who}", zh: "已发给 %{who}" }
+
+artifact.opening: { en: Opening…, zh: 正在打开… }
+artifact.port: { en: Couldn’t forward this port, zh: 无法转发这个端口 }
+artifact.refused: { en: The service on the computer refused to show this page, zh: 电脑上的服务拒绝显示这个页面 }
+artifact.gone: { en: The file is gone or you don’t have permission to read it, zh: 文件不在了，或没有权限读取 }
+artifact.lost: { en: Connection lost. Reload to try again., zh: 连接断开，刷新后重试 }
+artifact.large: { en: "This file is over 24 MB, too large to open on %{device}", zh: "文件超过 24 MB，先不在%{device}上打开" }
+artifact.failed.file: { en: Couldn’t open the file. Reload to try again., zh: 文件没能打开，刷新后重试 }
+artifact.failed.page: { en: Couldn’t open the page. Reload to try again., zh: 网页没能打开，刷新后重试 }
+artifact.failed.port: { en: The page isn’t responding. Check that it’s still running on the computer., zh: 页面没有响应，确认它还在电脑上运行 }
+artifact.failed.notebook: { en: Couldn’t open this notebook, zh: 这个笔记本打不开 }
+artifact.no_kind: { en: Comet can’t open this kind of file yet, zh: 这种文件还不能在 Comet 里打开 }
+
+# Below a long table and at the end of a long text.
+artifact.rows: { en: "Only the first %{n} rows are shown", zh: "只显示前 %{n} 行" }
+artifact.cut: { en: … only the beginning is shown, zh: …只显示开头 }
+
+# The list of all of them.
+artifact.pages: { en: Pages, zh: 网页 }
+artifact.files: { en: Files, zh: 文件 }
+artifact.none: { en: No artifacts yet, zh: 还没有产物 }
+artifact.none.more: { en: Files the agent writes and pages it serves appear here., zh: agent 写的文件和启动的网页会出现在这里 }
+artifact.any: { en: "Web address, port or file path", zh: 网址、端口或文件路径 }
+artifact.any.open: { en: "Open a web address, port or file path", zh: 打开网址、端口或文件路径 }
+artifact.no_address: { en: Couldn’t recognize that. Try 5173 or data/payments.csv., zh: 没认出来，试试 5173 或 data/payments.csv }

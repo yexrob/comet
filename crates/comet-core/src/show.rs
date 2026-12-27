@@ -5,10 +5,11 @@ use std::fmt::Write;
 use serde_json::Value;
 
 /// How many rows of a table are shown.
-const ROWS: usize = 2_000;
+pub const ROWS: usize = 2_000;
 
-/// A CSV or TSV file as a page with a table.
-pub fn table(text: &str) -> String {
+/// A CSV or TSV file as a page with a table. `cut` is said under it when it
+/// has more than [`ROWS`].
+pub fn table(text: &str, cut: &str) -> String {
     let text = text.trim_start_matches('\u{feff}');
     let first = text.lines().next().unwrap_or_default();
     let count = |c| first.matches(c).count();
@@ -36,7 +37,8 @@ pub fn table(text: &str) -> String {
     }
     page.push_str("</table>");
     if rows.next().is_some() {
-        let _ = write!(page, "<p>只显示前 {ROWS} 行");
+        page.push_str("<p>");
+        escape(cut, &mut page);
     }
     page
 }
@@ -140,7 +142,7 @@ mod tests {
         let read = |text: &str| rows(text, ',').collect::<Vec<_>>();
         assert_eq!(read("a,b\r\n1,\"x, \"\"y\"\"\nz\"\n"), [vec!["a", "b"], vec!["1", "x, \"y\"\nz"]]);
         assert_eq!(read("a,\n"), [["a", ""]]);
-        let page = table("名称;数\n<script>;3\n");
+        let page = table("名称;数\n<script>;3\n", "");
         assert!(page.contains("<th>名称<th>数<tr><td>&lt;script&gt;<td class=n>3"), "{page}");
     }
 

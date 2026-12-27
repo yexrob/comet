@@ -8,10 +8,11 @@ use nsh_base::{SheetEvent, sheet};
 use nsh_core::prelude::*;
 
 use crate::{
-    chat,
+    chat, message,
     pane::Open,
     store::{self, network},
     ui::*,
+    words::t,
 };
 
 /// How many are listed before the others are only counted.
@@ -50,7 +51,7 @@ pub fn card(open: &Open, all: &[Beside], now: Signal<u64>) -> impl IntoElement +
         .pt(px(11.0))
         .pb(px(5.0))
         .child(
-            text(format!("后台在跑 {count} 项"))
+            text(move || t!("beside.running", n = count))
                 .text_size(px(13.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(INK2),
@@ -66,7 +67,7 @@ pub fn card(open: &Open, all: &[Beside], now: Signal<u64>) -> impl IntoElement +
                 .active(|s| s.opacity(0.5))
                 .role(AccessibilityRole::Button)
                 .on_press(move || whole.set(true))
-                .child(text(format!("另外 {more} 项")).text_size(px(15.0)).text_color(BLUE))
+                .child(text(move || t!("beside.others", n = more)).text_size(px(15.0)).text_color(BLUE))
         }))
 }
 
@@ -81,14 +82,14 @@ fn line(open: &Open, one: &Beside, now: Signal<u64>) -> impl IntoElement + use<>
             None => None,
         })
     });
-    let (to, this) = (open.side, one.clone());
+    let (to, this, what) = (open.side, one.clone(), one.what.clone());
     view()
         .flex_row()
         .items_center()
         .gap(px(11.0))
         .min_h(px(52.0))
         .role(AccessibilityRole::Button)
-        .label(format!("看 {}", one.what))
+        .label(move || t!("beside.view", what = what))
         .active(|s| s.opacity(0.5))
         .on_press(move || to.set(Some(this.clone())))
         .child(icon(sign(one.act), 18.0, INK2))
@@ -150,7 +151,7 @@ fn inside(open: Open, one: Beside, close: impl Fn() + Copy + 'static) -> impl In
         let until = if goes.get() { now.get() } else { took.get().unwrap_or_else(|| now.get_untracked()) };
         took.with(|t| *t = Some(until));
         let time = since.map(|at| chat::span(at, until)).unwrap_or_default();
-        format!("{} · {time}", if goes.get() { "进行中" } else { "已结束" })
+        t!(if goes.get() { "beside.goes" } else { "beside.ended" }, time = time)
     };
     let kept = one.file.is_some();
     let what = one.what.clone();
@@ -165,7 +166,7 @@ fn inside(open: Open, one: Beside, close: impl Fn() + Copy + 'static) -> impl In
             view().absolute().inset_0().items_center().justify_center().child(if kept {
                 comet(64.0, PAGE).into_element()
             } else {
-                text("这项任务没有留下可以读的记录").text_size(px(16.0)).text_color(INK2).into_element()
+                text(|| t!("beside.no_record")).text_size(px(16.0)).text_color(INK2).into_element()
             })
         }))
         .child(
@@ -185,7 +186,7 @@ fn inside(open: Open, one: Beside, close: impl Fn() + Copy + 'static) -> impl In
                 .gradient_to(clear())
                 .child(text(what).number_of_lines(1).text_size(px(17.0)).font_weight(FontWeight::SEMIBOLD))
                 .child(text(state).mt(px(2.0)).text_size(px(13.0)).text_color(INK2).tabular_nums())
-                .child(round(CLOSE, "关闭", close).absolute().top(px(16.0)).right(px(16.0)).size(px(45.0))),
+                .child(round(CLOSE, "common.close", close).absolute().top(px(16.0)).right(px(16.0)).size(px(45.0))),
         )
 }
 
@@ -203,6 +204,7 @@ fn conversation(open: Open, side: Signal<Option<Side>>, goes: Memo<bool>) -> imp
     let made = computed(move || talk.with(|t| t.as_ref().map(|t| t.artifacts.clone()).unwrap_or_default()));
     let unfolded = signal(HashSet::new());
     let now = chat::ticking();
+    let line = computed(move || talk.with(|t| t.as_ref().and_then(chat::headline)).unwrap_or_default());
     // A short one begins at the top, a long one shows its end.
     let long = computed(move || items.with(|i| i.len() > 5));
     dynamic(move || {
@@ -213,14 +215,18 @@ fn conversation(open: Open, side: Signal<Option<Side>>, goes: Memo<bool>) -> imp
             move |at| {
                 let open = open.clone();
                 let item = computed(move || items.with(|i| i.get(at.index()).cloned()));
-                dynamic(move || item.get().map(|item| chat::body(&open, item, unfolded, made)))
+                let ends = computed(move || items.with(|i| message::ending(i, at.index(), goes.get())));
+                let own = open.clone();
+                view()
+                    .child(dynamic(move || item.get().map(|item| chat::body(&open, item, unfolded, made))))
+                    .child(dynamic(move || ends.get().map(|said| message::deeds(&own, said, false))))
             },
         )
         .keys(move || items.with(|i| i.iter().map(|i| i.id).collect::<Vec<_>>()))
         .header(view().h(px(100.0)))
         .footer(view().px(px(18.0)).pt(px(4.0)).pb(px(safe_area().bottom.0 + 28.0)).child(when(
             move || goes.get() && side.with(Option::is_some),
-            move || chat::at_work(&whole, talk, now, unfolded),
+            move || chat::at_work(&whole, talk, line, now, unfolded),
         )))
         .alignment(from)
         .estimated_item_size(px(90.0))
@@ -233,7 +239,7 @@ fn conversation(open: Open, side: Signal<Option<Side>>, goes: Memo<bool>) -> imp
 fn printed(side: Signal<Option<Side>>) -> impl IntoElement {
     let lines = computed(move || {
         side.with(|s| match s {
-            Some(Side::Printed(text)) if text.is_empty() => vec!["还没有输出".to_owned()],
+            Some(Side::Printed(text)) if text.is_empty() => vec![t!("beside.no_output")],
             Some(Side::Printed(text)) => text.lines().map(str::to_owned).collect(),
             _ => Vec::new(),
         })

@@ -8,8 +8,13 @@
 //! such is none: words must never go to another conversation than the one
 //! shown.
 //!
-//! What this cannot see: a conversation changed to inside the program
-//! (`/new`, `/resume`), and that it waits for an approval.
+//! Another may be changed to inside the program (`/new`, `/resume`). Its own
+//! log has the time each answer ended, and so has the conversation: the one
+//! where these are the same is the one it shows. So another is known once its
+//! first answer is there, and not before.
+//!
+//! What this cannot see: a side conversation, and that it waits for an
+//! approval.
 
 use serde_json::Value;
 
@@ -45,14 +50,53 @@ done
     LC_ALL=C grep -E '^.{0,90}"type":"(event_msg","payload":\{"type":"(item_completed|task_started|task_complete|turn_aborted|token_count|thread_settings_applied)|turn_context)"' |
       LC_ALL=C sed -E 's/"(data|image_url|url)":"(data:[^"]*|[A-Za-z0-9+/=]*)"/"\1":""/g'
   }
+  own= seen= sought= left=0
+  secs() { LC_ALL=C date -j -u -f '%Y-%m-%dT%H:%M:%S' "$1" +%s 2>/dev/null || LC_ALL=C date -u -d "${1}Z" +%s 2>/dev/null; }
+  utc() { LC_ALL=C date -u -r "$1" +%Y-%m-%dT%H:%M:%S 2>/dev/null || LC_ALL=C date -u -d "@$1" +%Y-%m-%dT%H:%M:%S; }
   look() {
-    [ -z "$log" ] || return
     [ $((n % 5)) -eq 0 ] || return
+    [ -n "$log" ] || first
+    shown
+  }
+  opens() {
     if [ -d "/proc/$pid/fd" ]; then
       open=$(readlink "/proc/$pid"/fd/* 2>/dev/null | sort -u)
     else
       open=$(lsof -p "$pid" -Fn 2>/dev/null | sed -n 's/^n//p' | sort -u)
     fi
+    own=$(printf '%s\n' "$open" | grep '/log/tui/[^/]*\.log$' | head -n 1)
+  }
+  # Whether an answer ended there at one of the times in `when`.
+  ends() {
+    [ -n "$1" ] && tail -c 3000000 "$1" |
+      LC_ALL=C grep -qE "^.\"timestamp\":\"($when)[^\"]*\",.{0,90}\"type\":\"item_completed\".{0,250}\"type\":\"AgentMessage\""
+  }
+  shown() {
+    [ -n "$own" ] || { [ $((n % 50)) -eq 45 ] && opens; }
+    [ -n "$own" ] || return
+    # A long one goes on in another file.
+    own=$(ls -t "${own%.*.log}".*.log 2>/dev/null | head -n 1)
+    [ -n "$own" ] || return
+    said=$(tail -c 300000 "$own" | LC_ALL=C grep -F ' ConsolidateAgentMessage' | tail -n 1 | cut -c 1-19)
+    [ -n "$said" ] && [ "$said" != "$seen" ] || return
+    [ "$said" = "$sought" ] || { sought=$said left=5; }
+    s=$(secs "$said")
+    [ -n "$s" ] || return
+    when="$(utc $((s - 1)))|$said|$(utc $((s + 1)))"
+    ends "$log" && { seen=$said; return; }
+    one=$(
+      find "$home/sessions" -name 'rollout-*.jsonl' -mmin "-$((($(date +%s) - s) / 60 + 2))" 2>/dev/null | while IFS= read -r c; do
+        head -n 1 "$c" | grep -qE '"thread_source":"(tui_side_chat|subagent)"' || { ends "$c" && printf '%s\n' "$c"; }
+      done
+    )
+    # The conversation may be written a little later than the log.
+    left=$((left - 1))
+    [ -z "$one" ] && [ "$left" -gt 0 ] && return
+    seen=$said
+    [ "$(printf '%s\n' "$one" | grep -c .)" -eq 1 ] && log=$one
+  }
+  first() {
+    opens
     log=$(printf '%s\n' "$open" | grep '/rollout-[^/]*\.jsonl$' | head -n 1)
     [ -z "$log" ] || return
     if [ -n "$id" ]; then
@@ -62,9 +106,8 @@ done
       # It may be a part of a path, and no conversation.
       [ -z "$log" ] || return
     fi
-    own=$(printf '%s\n' "$open" | grep '/log/tui/[^/]*\.log$' | head -n 1)
     at=$([ -z "$own" ] || LC_ALL=C grep -m 1 -F ' tui startup initial frame ' "$own" | cut -c 1-19)
-    [ -z "$at" ] || at=$(LC_ALL=C date -j -u -f '%Y-%m-%dT%H:%M:%S' "$at" +%s 2>/dev/null || LC_ALL=C date -u -d "${at}Z" +%s 2>/dev/null)
+    [ -z "$at" ] || at=$(secs "$at")
     at=${at:-$born}
     lo=$(day $((at - 1)) +%Y-%m-%dT%H-%M-%S)
     hi=$(day $((at + 20)) +%Y-%m-%dT%H-%M-%S)
@@ -370,5 +413,68 @@ mod tests {
         reader.line(br#"{"type":"event_msg","payload":{"type":"turn_aborted"}}"#);
         assert_eq!(reader.page.talk.mood, Mood::Idle);
         assert_eq!(reader.page.talk.items[0].body, Body::Interrupted);
+    }
+
+    /// A computer where codex runs in a terminal, and goes from a
+    /// conversation of its folder to another: `$n` counts the looks.
+    const COMPUTER: &str = r#"
+utc() { date -u -r "$1" +%Y-%m-%dT%H:%M:%S; }
+ps() {
+  case "$*" in
+    *pid=*) echo 77 ;;
+    *comm=*) echo codex ;;
+    *lstart=*) LC_ALL=C date -r $((now - 600)) '+%a %b %d %T %Y' ;;
+  esac
+}
+lsof() { case "$*" in *cwd*) echo n/work ;; *) echo "n$logs/7.1.log" ;; esac; }
+kill() { [ "$n" -lt 24 ]; }
+sleep() { [ "$n" -ne 12 ] || [ -n "$known" ] || changes; }
+# <name> <began> <answered> <who>
+talks() {
+  f=$days/rollout-$(date -r "$2" +%Y-%m-%dT%H-%M-%S)-$1.jsonl
+  echo '{"timestamp":"'$(utc "$2")'.100Z","type":"session_meta","payload":{"cwd":"/work","thread_source":"'$4'"}}'
+  echo '{"timestamp":"'$(utc "$3")'.990Z","ordinal":4,"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"'$1'"}}}'
+}
+puts() { talks "$@" > "$HOME/new"; mv "$HOME/new" "$f"; }
+answered() { echo "$(utc "$1").004Z DEBUG ConsolidateAgentMessage: replacing cells" >> "$logs/7.$2.log"; }
+changes() {
+  puts second $((now - 100)) $((now - 60)) user
+  puts side $((now - 90)) $((now - 60)) tui_side_chat
+  answered $((now - 59)) 2
+}
+now=$(cat "$HOME/now" 2>/dev/null || date +%s | tee "$HOME/now")
+logs=$HOME/.codex/log/tui days=$HOME/.codex/sessions/$(date -r $((now - 599)) +%Y/%m/%d)
+[ -d "$logs" ] || {
+  mkdir -p "$logs" "$days"
+  echo "$(utc $((now - 600))).811425Z  INFO tui startup initial frame scheduled" > "$logs/7.1.log"
+  puts first $((now - 599)) $((now - 500)) user
+  puts before $((now - 5000)) $((now - 400)) user
+  answered $((now - 499)) 1
+}
+"#;
+
+    #[test]
+    fn another_conversation_is_followed_once_it_answers() {
+        let home = std::env::temp_dir().join(format!("comet-codex-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let follow = |log: &str, at| {
+            let script = COMPUTER.to_owned() + &feed::script("/dev/ttys1", log, at);
+            let run = std::process::Command::new("/bin/sh").args(["-c", &script]).env("HOME", &home).env_remove("CODEX_HOME").output().unwrap();
+            assert_eq!(String::from_utf8(run.stderr).unwrap(), "");
+            String::from_utf8(run.stdout).unwrap()
+        };
+        let begins = |out: &str| -> Vec<(String, String)> {
+            let name = |l: &str| l.rsplit('-').next().unwrap().to_owned();
+            out.lines().filter(|l| l.starts_with('N')).map(|l| (l[..2].to_owned(), name(l))).collect()
+        };
+        let out = follow("", 0);
+        assert_eq!(begins(&out), [("N0".into(), "first.jsonl".into()), ("N0".into(), "second.jsonl".into())], "{out}");
+        // And after a break it goes on there, without reading it again.
+        let log = out.lines().rfind(|l| l.starts_with("N0 ")).unwrap()[3..].to_owned();
+        let size = std::fs::metadata(&log).unwrap().len();
+        let out = follow(&log, size);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(begins(&out), [], "{out}");
+        assert!(!out.contains("AgentMessage"), "{out}");
     }
 }

@@ -1,0 +1,65 @@
+_version: 2
+
+# How much of its plan an agent has used: two rings in the header, one for
+# five hours and one for seven days, and a card that says it in full.
+
+# The rings, read aloud.
+usage.mark: { en: Usage, zh: 用量 }
+usage.mark.both: { en: "Usage: %{five}% of the 5-hour limit, %{week}% of the 7-day limit", zh: "用量，5 小时已用 %{five}%，7 天已用 %{week}%" }
+usage.mark.five: { en: "Usage: %{five}% of the 5-hour limit", zh: "用量，5 小时已用 %{five}%" }
+usage.mark.week: { en: "Usage: %{week}% of the 7-day limit", zh: "用量，7 天已用 %{week}%" }
+usage.mark.reading: { en: "Usage, loading", zh: 用量，正在读取 }
+usage.mark.failed: { en: "Usage, couldn’t load", zh: 用量，没读到 }
+
+usage.title: { en: "%{name} usage", zh: "%{name} 用量" }
+# Beside the title, where about 10 letters fit.
+usage.ago: { en: "%{ago}", zh: "%{ago}更新" }
+usage.old: { en: Old data, zh: 更新失败 }
+usage.refresh: { en: Refresh usage, zh: 刷新用量 }
+usage.close: { en: Close usage, zh: 收起用量 }
+
+usage.five: { en: 5-hour limit, zh: 5 小时 }
+usage.week: { en: 7-day limit, zh: 7 天 }
+# The percentage follows.
+usage.used: { en: Used, zh: 已用 }
+usage.resets: { en: "Resets in %{time}", zh: "%{time}后重置" }
+usage.over: { en: "Reset, waiting for new data", zh: 已重置，等新数据 }
+usage.not_begun: { en: Not started yet, zh: 还没开始计时 }
+usage.unknown: { en: Reset time unknown, zh: 重置时间未知 }
+# A limit read aloud: “5-hour limit: 42% used. Resets in 2h 14m, Today 16:40”.
+usage.row: { en: "%{name}: %{used}% used. %{when}", zh: "%{name}，已用 %{used}%，%{when}" }
+usage.row.at: { en: "%{name}: %{used}% used. %{when}, %{at}", zh: "%{name}，已用 %{used}%，%{when} %{at}" }
+
+usage.left.m: { en: "%{m}m", zh: "%{m} 分钟" }
+usage.left.h: { en: "%{h}h %{m}m", zh: "%{h} 小时 %{m} 分钟" }
+usage.left.d: { en: "%{d}d %{h}h", zh: "%{d} 天 %{h} 小时" }
+
+# When a limit resets: “Fri 9:00”, or “Fri 9:00 AM” where the system has a
+# clock of 12 hours.
+usage.at: { en: "%{day} %{time}", zh: "%{day} %{time}" }
+usage.am: { en: "%{time} AM", zh: "上午 %{time}" }
+usage.pm: { en: "%{time} PM", zh: "下午 %{time}" }
+usage.today: { en: Today, zh: 今天 }
+usage.tomorrow: { en: Tomorrow, zh: 明天 }
+usage.day.0: { en: Sun, zh: 周日 }
+usage.day.1: { en: Mon, zh: 周一 }
+usage.day.2: { en: Tue, zh: 周二 }
+usage.day.3: { en: Wed, zh: 周三 }
+usage.day.4: { en: Thu, zh: 周四 }
+usage.day.5: { en: Fri, zh: 周五 }
+usage.day.6: { en: Sat, zh: 周六 }
+
+usage.reading: { en: Loading…, zh: 正在读取… }
+usage.reading.first: { en: The first time takes a few seconds., zh: 第一次要等几秒。 }
+usage.none: { en: No limits to show, zh: 没有可显示的限额 }
+usage.none.codex:
+  en: Codex may not be signed in with a ChatGPT account, or it may use a custom API.
+  zh: 可能 Codex 没有登录 ChatGPT 账号，或者用的是自定义接口。
+usage.none.claude:
+  en: Claude Code may be signed in with an API key, or be an old version.
+  zh: 可能是用 API 密钥登录的，或者 Claude Code 版本太旧。
+usage.missed: { en: Couldn’t load usage this time, zh: 这次没读到用量 }
+usage.failed: { en: Couldn’t load usage, zh: 没读到用量 }
+usage.failed.why:
+  en: Conversations aren’t affected. The claude program may be missing on the computer, or it can’t read your sign-in details.
+  zh: 不影响对话。可能是电脑上没找到 claude 程序，或它读不到登录信息。

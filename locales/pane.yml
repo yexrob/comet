@@ -1,0 +1,29 @@
+_version: 2
+
+# A tab: its splits side by side, each a terminal or a conversation.
+
+pane.switch_tab: { en: Switch tab, zh: 切换标签 }
+pane.show.terminal: { en: Show terminal, zh: 看终端 }
+pane.show.chat: { en: Show chat, zh: 看聊天 }
+pane.windows: { en: Window overview, zh: 窗口总览 }
+pane.split: { en: "Split %{n}", zh: "第 %{n} 个分屏" }
+pane.split.artifact: { en: "Split %{n}, artifact", zh: "第 %{n} 个分屏，产物" }
+pane.open_artifact: { en: Open artifact, zh: 打开产物 }
+pane.artifact_closed: { en: Artifact closed, zh: 已关闭产物 }
+
+# An agent whose name isn’t known: within a sentence, and at its beginning.
+pane.it: { en: the agent, zh: 它 }
+pane.it.first: { en: The agent, zh: 它 }
+# Over the file, the page or the command.
+pane.wants.edit: { en: "%{who} wants to edit files", zh: "%{who} 要修改文件" }
+pane.wants.page: { en: "%{who} wants to open a web page", zh: "%{who} 要打开网页" }
+pane.wants.run: { en: "%{who} wants to run a command", zh: "%{who} 要运行一条命令" }
+
+pane.opening: { en: Opening terminal…, zh: 正在打开终端 }
+# On one line, with a button beside it.
+pane.reconnecting: { en: "Reconnecting to %{name}…", zh: "正在重新连接 %{name}…" }
+pane.disconnected: { en: "%{name} disconnected", zh: "已断开 %{name}" }
+
+# Only read aloud.
+pane.screen: { en: Terminal screen, zh: 终端画面 }
+pane.typed: { en: Terminal input, zh: 终端输入 }

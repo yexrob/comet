@@ -1,0 +1,113 @@
+_version: 2
+
+settings.search: { en: Search settings, zh: 搜索设置 }
+settings.none: { en: No matching settings, zh: 没有这项设置 }
+settings.less: { en: "%{name}, decrease", zh: "%{name}减小" }
+settings.greater: { en: "%{name}, increase", zh: "%{name}增大" }
+
+settings.general: { en: General, zh: 通用 }
+settings.computers: { en: Computers, zh: 电脑 }
+settings.alerts: { en: Alerts, zh: 提醒 }
+settings.safety: { en: Privacy & security, zh: 隐私与安全 }
+settings.about: { en: About, zh: 关于 }
+
+settings.language: { en: Language, zh: 语言 }
+# A language is called what those who speak it call it.
+settings.language.zh: { en: 简体中文, zh: 简体中文 }
+settings.language.en: { en: English, zh: English }
+settings.resume: { en: Return to the last tab after connecting, zh: 连接后回到上次的标签 }
+
+settings.unverified: { en: Not verified, zh: 待核对 }
+settings.off: { en: Not connected, zh: 未连接 }
+settings.public_key: { en: SSH public key, zh: SSH 公钥 }
+settings.public_key.copied: { en: Public key copied, zh: 已复制公钥 }
+settings.public_key.foot:
+  en: Add it to ~/.ssh/authorized_keys on your computer to sign in without a password.
+  zh: 加到电脑的 ~/.ssh/authorized_keys，就能不用密码登录。
+settings.no_keychain: { en: Couldn’t open the keychain, zh: 钥匙串打不开 }
+
+settings.look.auto: { en: Match system, zh: 自动 }
+settings.theme.auto: { en: Match appearance, zh: 跟随外观 }
+settings.theme.paper: { en: Paper, zh: 纸白 }
+settings.theme.graphite: { en: Graphite, zh: 石墨 }
+settings.sample.pale: { en: a very pale line, zh: 这行颜色很浅 }
+settings.sample.branch: { en: On branch, zh: 位于分支 }
+
+settings.text: { en: Text, zh: 文字 }
+settings.font: { en: Font, zh: 字体 }
+settings.font.jetbrains: { en: JetBrains Mono, zh: JetBrains Mono }
+settings.font.menlo: { en: Menlo, zh: Menlo }
+settings.font_size: { en: Font size, zh: 字号 }
+settings.line_height: { en: Line height, zh: 行高 }
+settings.contrast: { en: Increase text contrast, zh: 增强文字对比度 }
+settings.contrast.foot:
+  en: Darkens or lightens text that is too close in color to its background.
+  zh: 文字颜色和背景太接近时，自动调深或调亮。
+settings.cursor: { en: Cursor, zh: 光标 }
+settings.cursor.style: { en: Style, zh: 样式 }
+settings.cursor.program: { en: Set by the program, zh: 由程序决定 }
+settings.cursor.block: { en: Block, zh: 方块 }
+settings.cursor.bar: { en: Bar, zh: 竖线 }
+settings.cursor.underline: { en: Underline, zh: 下划线 }
+settings.cursor.blink: { en: Blink, zh: 闪烁 }
+settings.cursor.glide: { en: Move smoothly, zh: 平滑移动 }
+settings.opened: { en: "Images, web pages and files", zh: 图片、网页和文件 }
+settings.opened.as: { en: Open as, zh: 点开时 }
+settings.opened.pop: { en: Pop-up, zh: 弹出 }
+settings.opened.wary: { en: Ask before opening external pages, zh: 打开外部网页前先询问 }
+settings.opened.foot: { en: You can still switch to another view after opening., zh: 打开后还能随时换成另外两种。 }
+
+settings.keyboard.keeps: { en: Reopen when returning to a terminal, zh: 回到终端时重新打开 }
+settings.keyboard.keeps.foot:
+  en: If the keyboard was open when you left a tab, it opens again when you return.
+  zh: 离开时键盘开着的标签，再进去键盘还开着。
+settings.stick: { en: Joystick, zh: 摇杆 }
+settings.stick.wait: { en: Repeat delay, zh: 连发延迟 }
+settings.stick.steps: { en: Up/down interval, zh: 上下间隔 }
+settings.stick.slides: { en: Left/right interval, zh: 左右间隔 }
+settings.stick.foot: { en: "The farther you drag, the faster it repeats.", zh: 拖得越远，连发越快。 }
+settings.seconds: { en: "%{n} s", zh: "%{n} 秒" }
+settings.keys: { en: Key bar, zh: 按键条 }
+settings.keys.shown: { en: Show key bar, zh: 显示按键条 }
+settings.keys.key: { en: "%{key} key", zh: "按键 %{key}" }
+settings.keys.foot:
+  en: Tap a key you don’t use to hide it. Drag the key bar up to open the message panel.
+  zh: 点一下隐藏用不到的键。按键条往上拖可以打开写消息的面板。
+
+settings.alerts.when: { en: In-app only, zh: 打开 App 时 }
+settings.alerts.asks: { en: When approval is needed, zh: 需要批准时 }
+settings.alerts.done: { en: When a task is done, zh: 任务完成时 }
+settings.alerts.foot:
+  en: Comet installs no service on your computer, so alerts only appear while the app is open.
+  zh: 电脑上没有安装 Comet 的服务，所以提醒只在 App 打开时出现。
+
+settings.locked: { en: Require Face ID to open Comet, zh: 打开 App 时需要面容 ID }
+settings.cover: { en: Hide content when switching apps, zh: 切换 App 时隐藏内容 }
+settings.secrets: { en: Passwords and keys, zh: 密码和密钥 }
+settings.secrets.here: { en: Only on this device, zh: 只在这台 iPhone }
+settings.service: { en: Service on the computer, zh: 电脑上的服务 }
+settings.service.none: { en: Not needed, zh: 不需要安装 }
+settings.safety.foot:
+  en: Passwords and keys are kept in this device’s keychain. Comet connects directly to your computer, not through our servers.
+  zh: 密码和密钥保存在这台 iPhone 的钥匙串里。Comet 直接连你的电脑，不经过我们的服务器。
+
+settings.version: { en: Version, zh: 版本 }
+settings.license: { en: License, zh: 许可证 }
+settings.projects: { en: Open source projects used, zh: 用到的开源项目 }
+settings.projects.interface: { en: Interface, zh: 界面 }
+settings.projects.font: { en: Font · OFL 1.1, zh: 字体 · OFL 1.1 }
+settings.projects.icons: { en: Icon font, zh: 图标字体 }
+
+settings.tailnet: { en: Away from home (trial), zh: 出门在外（试验） }
+settings.tailnet.use: { en: Built-in Tailscale, zh: 内置 Tailscale }
+settings.tailnet.state: { en: State, zh: 状态 }
+settings.tailnet.login: { en: Not logged in, zh: 还没登录 }
+settings.tailnet.starting: { en: Starting…, zh: 正在启动… }
+settings.tailnet.on: { en: "On", zh: 已连上 }
+settings.tailnet.direct: { en: "On, direct", zh: 已连上，直连 }
+settings.tailnet.relay: { en: "On, by a relay", zh: 已连上，经过中继 }
+settings.tailnet.takes: { en: Comet’s memory and processor, zh: Comet 占用的内存和处理器 }
+settings.tailnet.open: { en: Log in to Tailscale, zh: 登录 Tailscale }
+settings.tailnet.foot:
+  en: Reaches your computers from elsewhere without Tailscale’s app on this phone. Tailscale still has to be on on the computer, with the same account.
+  zh: 不在同一个网络时，手机上不装 Tailscale 也能连到你的电脑。电脑上仍要打开 Tailscale，并登录同一个账号。

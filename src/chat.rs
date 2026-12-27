@@ -8,10 +8,10 @@ use comet_core::{
     chat::{Act, ask::Ask, form::Pick, Body, Item, Mood, Outcome, Pic, Question, Step, Talk},
 };
 use comet_term::{Key, Mods};
-use nsh_base::{MenuButtonItem, TextViewClasses, TextViewLinkPressEvent, input, menu_button, text_view};
+use nsh_base::{MenuButtonItem, TextViewClasses, TextViewCodeAction, TextViewLinkPressEvent, input, text_view};
 use nsh_core::{
     GlassEffect,
-    element::{AdaptiveColor, Composition, ScrollEvent, Selection, ViewableItems},
+    element::{AdaptiveColor, Composition, IntoReactive, ScrollEvent, Selection, ViewableItems},
     geometry::DevicePixels,
     picker::{FilePickRequest, PickRequest, PickedFile},
     prelude::*,
@@ -20,10 +20,13 @@ use nsh_core::{
 use crate::{
     artifact, beside, calls,
     carry::{Carry, LARGEST, MOST, READ},
-    how, photo,
+    how,
+    message,
+    photo,
     pane::{self, Open},
     store,
     ui::*,
+    words::t,
 };
 
 pub fn chat(open: Open) -> impl IntoElement {
@@ -43,6 +46,7 @@ pub fn chat(open: Open) -> impl IntoElement {
     let asks = computed(move || if wants.get() { None } else { screen_asks.get() });
     let artifacts = computed(move || talk.with(|t| t.as_ref().map(|t| t.artifacts.clone()).unwrap_or_default()));
     let mood = computed(move || talk.with(|t| t.as_ref().map(|t| t.mood).unwrap_or_default()));
+    let goes = computed(move || wants.get() || matches!(mood.get(), Mood::Working | Mood::Waiting));
     let cut = computed(move || talk.with(|t| t.as_ref().is_some_and(|t| t.cut)));
     let list_ref = element_ref();
     let far = signal(false);
@@ -54,7 +58,13 @@ pub fn chat(open: Open) -> impl IntoElement {
             move |at| {
                 let whole = whole.clone();
                 let item = computed(move || items.with(|i| i.get(at.index()).cloned()));
-                dynamic(move || item.get().map(|item| column(body(&whole, item, unfolded, artifacts))))
+                let ends = computed(move || items.with(|i| message::ending(i, at.index(), goes.get())));
+                let own = whole.clone();
+                column(
+                    view()
+                        .child(dynamic(move || item.get().map(|item| body(&whole, item, unfolded, artifacts))))
+                        .child(dynamic(move || ends.get().map(|said| message::deeds(&own, said, true)))),
+                )
             },
         )
     };
@@ -90,7 +100,7 @@ pub fn chat(open: Open) -> impl IntoElement {
         .header({
             view().pt(|| px(top_edge() + BAR + 18.0)).pb(px(4.0)).child(when(
                 move || cut.get(),
-                || text("更早的内容在终端里").text_center().text_size(px(13.0)).text_color(INK3),
+                || text(|| t!("chat.cut")).text_center().text_size(px(13.0)).text_color(INK3),
             ))
         })
         .footer({
@@ -100,7 +110,7 @@ pub fn chat(open: Open) -> impl IntoElement {
                     .gap_3()
                     .child(column(doing(&whole)))
                     .child(dynamic(move || match mood.get() {
-                        Mood::Waiting if asks.with(Option::is_none) && !wants.get() => Some(column(note("在等你回答，切到终端选择", BLUE))),
+                        Mood::Waiting if asks.with(Option::is_none) && !wants.get() => Some(column(note("chat.waits", BLUE))),
                         _ => None,
                     }))
                     .child(dynamic(move || {
@@ -142,27 +152,35 @@ pub fn chat(open: Open) -> impl IntoElement {
                 Some((id, questions)) if questions.len() > 1 => {
                     let at = aimed(&picked(&who, id, questions.len()));
                     let q = &questions[at];
-                    format!("自己回答：{}", if q.header.is_empty() { &q.text } else { &q.header })
+                    t!("chat.hint.own_to", question = if q.header.is_empty() { &q.text } else { &q.header })
                 }
-                _ => "或者写下自己的回答".to_owned(),
+                _ => t!("chat.hint.own"),
             }
         }
-        true => "拒绝，并说明怎么改".to_owned(),
-        false => format!("发给 {}", pane::agent_of(&who)),
+        true => t!("chat.hint.deny"),
+        false => t!("chat.hint.message", who = pane::agent_of(&who)),
     });
     let halted = open.clone();
     let ways = how::Ways::new(&whole, mood);
     // Answers are no messages: nothing is offered for them.
     let offers = calls::Offers::new(&whole, &ways, computed(move || wants.get() || asks.with(Option::is_some)), mood);
+    let (puts, takes) = (open.room.puts, offers.clone());
+    effect(move || {
+        if let Some(words) = puts.get() {
+            puts.set(None);
+            let end = words.len();
+            untracked(|| takes.set(words, end));
+        }
+    });
     let linked = open.clone();
     // Whether it can go now; else it stays where it was written.
     let can = Arc::new(move |has_files: bool| {
         if linked.input.with_untracked(Option::is_none) {
-            store::notice("还没连上，稍后再试");
+            store::notice(t!("common.not_yet"));
             return false;
         }
         if has_files && wants.get_untracked() {
-            store::notice("回答里不能带图片和文件，先去掉再发");
+            store::notice(t!("chat.send.no_files"));
             return false;
         }
         true
@@ -183,7 +201,12 @@ pub fn chat(open: Open) -> impl IntoElement {
         } else {
             let busy = mood.get_untracked() == Mood::Working;
             match Glyph::of(Some(&untracked(|| pane::agent_of(&open)))) {
-                Glyph::Codex if busy && !line.starts_with('/') => {
+                // The record of Claude Code may name no words then.
+                glyph
+                    if busy
+                        && !line.starts_with('/')
+                        && (glyph == Glyph::Codex || glyph == Glyph::Claude && comet_core::chat::menu::compacts(&open.term.screen_text())) =>
+                {
                     let said = line.trim().to_owned();
                     let before = open.talk.with_untracked(|t| t.as_ref().map_or(0, |t| times_said(t, &said)));
                     open.room.waits.update(|w| w.push((said, pictures.clone(), before)));
@@ -199,7 +222,7 @@ pub fn chat(open: Open) -> impl IntoElement {
     let works = computed(move || mood.get() == Mood::Working);
     let stop = move || match halted.input.with_untracked(Option::is_some) {
         true => halted.key(Key::Escape, Mods::empty()),
-        false => store::notice("还没连上，稍后再试"),
+        false => store::notice(t!("common.not_yet")),
     };
     let shown = animated_value(0.0);
     effect(move || {
@@ -207,8 +230,8 @@ pub fn chat(open: Open) -> impl IntoElement {
     });
     let last = list_ref.clone();
     let (shown_ways, fold) = (ways.shown, ways.clone());
-    // The line to type in floats over the conversation, which fades out
-    // under it.
+    // The line to type in floats over the conversation, which goes on under
+    // its glass and fades out below it.
     view().flex_1().pb_keyboard().child(
         view().flex_1().child(rows)
         // A press beside it folds it up.
@@ -216,7 +239,7 @@ pub fn chat(open: Open) -> impl IntoElement {
             let ways = fold.clone();
             move || {
                 let ways = ways.clone();
-                view().absolute().inset_0().role(AccessibilityRole::Button).label("收起运行方式").on_press(move || ways.turn(false))
+                view().absolute().inset_0().role(AccessibilityRole::Button).label(|| t!("chat.fold")).on_press(move || ways.turn(false))
             }
         }))
         .child(
@@ -226,12 +249,23 @@ pub fn chat(open: Open) -> impl IntoElement {
                 .right_0()
                 .bottom_0()
                 .pointer_events(PointerEvents::BoxNone)
-                .bg_linear_to_t()
-                .gradient_from(PAGE)
-                .gradient_via(PAGE)
-                .gradient_via_position(Percentage(0.3))
-                .gradient_to(clear())
                 .pt(px(16.0))
+                .child(
+                    // No higher than the middle of the glass: over a plain
+                    // color glass cannot be seen.
+                    view()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(move || px(under_composer() + 44.0))
+                        .pointer_events(PointerEvents::None)
+                        .bg_linear_to_t()
+                        .gradient_from(PAGE)
+                        .gradient_via(PAGE)
+                        .gradient_via_position(Percentage(0.45))
+                        .gradient_to(clear()),
+                )
                 .child(column(composer(hint, carry, can, send, works, stop, ways, offers))),
         )
 
@@ -250,7 +284,7 @@ pub fn chat(open: Open) -> impl IntoElement {
                 .backdrop_blur(px(20.0))
                 .glass_effect(GlassEffect::Regular.interactive())
                 .role(AccessibilityRole::Button)
-                .label("回到最新")
+                .label(|| t!("chat.latest"))
                 .on_press(move || last.scroll_to_end(true))
                 .child(icon(DOWN, 18.0, INK)),
         ),
@@ -269,11 +303,11 @@ pub fn loading(open: Open) -> impl IntoElement {
         long.set(true);
     });
     let computer = open.computer.clone();
-    let line = move || match () {
-        () if store::live(&computer).is_none_or(|l| l.state.phase != Phase::Online) => "正在连接电脑…",
-        () if long.get() => "对话比较长，还在读取…",
-        () => "正在读取对话…",
-    };
+    let line = move || t!(match () {
+        () if store::live(&computer).is_none_or(|l| l.state.phase != Phase::Online) => "chat.load.connecting",
+        () if long.get() => "chat.load.long",
+        () => "chat.load.reading",
+    });
     view().absolute().inset_0().bg(PAGE).items_center().justify_center().gap(px(16.0)).bind_opacity(&light)
         .child(comet(76.0, PAGE))
         .child(text(line).text_size(px(16.0)).text_color(INK2))
@@ -293,12 +327,17 @@ pub fn loading(open: Open) -> impl IntoElement {
                     store::prefer_terminal(&open.at, true);
                     open.room.stop();
                 })
-                .child(text("取消，看终端").text_size(px(16.0)).font_weight(FontWeight::MEDIUM)),
+                .child(text(|| t!("chat.load.cancel")).text_size(px(16.0)).font_weight(FontWeight::MEDIUM)),
         )
 }
 
 /// What the row under the line one types in adds to its height.
 const TOOLS: f32 = 42.0;
+
+/// The room under it: over the row of panes, or over the keyboard.
+fn under_composer() -> f32 {
+    if keyboard_height() > px(0.0) { 8.0 } else { (safe_area().bottom.0 + 38.0).max(50.0) }
+}
 
 fn composer(
     hint: Memo<String>,
@@ -336,11 +375,11 @@ fn composer(
         let line = before.proper(&draft.get_untracked());
         // Its words would be taken for a choice.
         if busy.is_busy() {
-            return store::notice("先选完，或者收起再发");
+            return store::notice(t!("chat.send.choosing"));
         }
         // The message would go without them.
         if let Some(late) = going.with_untracked(|all| all.first().cloned()) {
-            return store::notice(if late.failed { "有一个没传上去，点它重传，或去掉再发" } else { "还在传，传完再发" });
+            return store::notice(t!(if late.failed { "chat.send.failed" } else { "chat.send.uploading" }));
         }
         busy.turn(false);
         if sent.with_untracked(Vec::is_empty) && before.stops(&line) {
@@ -388,7 +427,7 @@ fn composer(
                 .auto_capitalize(AutoCapitalize::None)
                 .placeholder(move || hint.get())
                 .placeholder_color(quiet_ink)
-                .label("发消息")
+                .label(|| t!("chat.message"))
                 .flex_1()
                 // A line of Chinese is higher than the system's font says, and
                 // would sit low: its box is made as high, from the top.
@@ -416,7 +455,7 @@ fn composer(
             let halt = halt.clone();
             button()
                 .role(AccessibilityRole::Button)
-                .label("停止")
+                .label(|| t!("chat.stop"))
                 .on_press(move || halt())
                 .child(
                     view()
@@ -431,7 +470,7 @@ fn composer(
         }))
         // With nothing to send, stopping is all there is to do.
         .child(when(move || !works.get() || !empty(), move || {
-            button().role(AccessibilityRole::Button).label("发送").on_press(pressed.clone()).child(
+            button().role(AccessibilityRole::Button).label(|| t!("common.send")).on_press(pressed.clone()).child(
                 view()
                     .size(px(36.0))
                     .rounded(px(18.0))
@@ -449,7 +488,7 @@ fn composer(
         .rounded(px(25.0))
         .overflow_hidden()
         .backdrop_blur(px(20.0))
-        .glass_effect(GlassEffect::Regular)
+        .glass_effect(GlassEffect::Regular.interactive())
         .child(how::panel(&ways))
         .child(calls::panel(&offers))
         .child(photo::waiting(&carry))
@@ -459,8 +498,7 @@ fn composer(
         .flex_row()
         .mx(px(12.0))
         .mt(px(6.0))
-        // Over the row of panes, or over the keyboard.
-        .mb(move || px(if keyboard_height() > px(0.0) { 8.0 } else { (safe_area().bottom.0 + 38.0).max(50.0) }))
+        .mb(move || px(under_composer()))
         .child(slab)
 }
 
@@ -478,16 +516,17 @@ pub fn attach(
         let carry = carry.clone();
         computed(move || carry.is_going())
     };
-    menu_button()
-        .items(vec![
-            MenuButtonItem::new("photo", "照片").icon("photo"),
-            MenuButtonItem::new("file", "文件").icon("doc"),
-            MenuButtonItem::section("", match begin {
-                Some(_) => vec![MenuButtonItem::new("slash", "斜杠命令").icon("command"), MenuButtonItem::new("name", "提到文件").icon("at")],
-                None => vec![MenuButtonItem::new("slash", "斜杠命令").icon("command")],
+    let names = begin.is_some();
+    menu(size / 2.0)
+        .items(move || vec![
+            MenuButtonItem::new("photo", t!("chat.add.photo")).icon("photo"),
+            MenuButtonItem::new("file", t!("common.file")).icon("doc"),
+            MenuButtonItem::section("", match names {
+                true => vec![MenuButtonItem::new("slash", t!("chat.add.slash")).icon("command"), MenuButtonItem::new("name", t!("chat.add.name")).icon("at")],
+                false => vec![MenuButtonItem::new("slash", t!("chat.add.slash")).icon("command")],
             }),
         ])
-        .accessibility_label("添加")
+        .accessibility_label(|| Some(t!("common.add").into()))
         .on_select(move |what: &SharedString| match &**what {
             #[cfg(debug_assertions)]
             "photo" | "file" if std::env::var_os("COMET_DEMO_PICK").is_some() => {
@@ -543,14 +582,14 @@ fn asked_card(ask: Ask, open: Open) -> impl IntoElement {
             .flex_row()
             .gap(px(8.0))
             .child(
-                pane::answer("拒绝", false, move || {
+                pane::answer("common.deny", false, move || {
                     buzz();
                     no.reply(false);
                 })
                 .flex_1(),
             )
             .child(
-                pane::answer("允许一次", true, move || {
+                pane::answer("common.allow_once", true, move || {
                     buzz();
                     yes.reply(true);
                 })
@@ -617,7 +656,8 @@ fn unread(talk: &Talk, waits: &[(String, Vec<String>, usize)]) -> Vec<Arc<Item>>
     if talk.mood != Mood::Working {
         return Vec::new();
     }
-    let left = waits.iter().enumerate().filter(|(_, (said, _, before))| times_said(talk, said) <= *before);
+    let known = |said: &str| talk.items.iter().any(|i| matches!(&i.body, Body::User { text, queued: true, .. } if text.trim() == said));
+    let left = waits.iter().enumerate().filter(|(_, (said, _, before))| times_said(talk, said) <= *before && !known(said));
     left.map(|(n, (said, pictures, _))| {
         let images = pictures.iter().map(|p| Pic::File(p.clone())).collect();
         Arc::new(Item { id: u64::MAX - 1 - n as u64, body: Body::User { text: said.clone(), images, queued: true } })
@@ -632,9 +672,9 @@ pub fn headline(talk: &Talk) -> Option<String> {
     }
     let steps = running(talk);
     Some(match steps.as_slice() {
-        [] => "正在思考".to_owned(),
+        [] => t!("chat.thinking"),
         [one] => describe(one),
-        [.., last] => format!("{}，同时还有 {} 项", describe(last), steps.len() - 1),
+        [.., last] => t!("chat.step.beside", step = describe(last), n = steps.len() - 1),
     })
 }
 
@@ -642,9 +682,9 @@ pub fn headline(talk: &Talk) -> Option<String> {
 pub fn span(since: u64, now: u64) -> String {
     let all = now.saturating_sub(since) / 1000;
     match (all / 3600, all / 60 % 60, all % 60) {
-        (0, 0, s) => format!("{s} 秒"),
-        (0, m, s) => format!("{m} 分 {s} 秒"),
-        (h, m, _) => format!("{h} 小时 {m} 分"),
+        (0, 0, s) => t!("chat.span.s", s = s),
+        (0, m, s) => t!("chat.span.m", m = m, s = s),
+        (h, m, _) => t!("chat.span.h", h = h, m = m),
     }
 }
 
@@ -658,12 +698,12 @@ fn turn(talk: &Talk, now: u64) -> String {
     let since = talk.items.iter().rev().take_while(|i| !matches!(i.body, Body::User { queued: false, .. }));
     let count: usize = since.map(|i| if let Body::Work(steps) = &i.body { steps.len() } else { 0 }).sum();
     let mut parts = Vec::new();
-    parts.extend(talk.now.turn.map(|at| format!("本轮 {}", span(at, now))));
+    parts.extend(talk.now.turn.map(|at| t!("chat.turn.time", time = span(at, now))));
     if count > 0 {
         let shown = current(talk).map_or(0, |(_, steps)| steps.len());
         parts.push(match shown {
-            n if n > 0 && n < count => format!("共 {count} 步，这是最近 {n} 步"),
-            _ => format!("共 {count} 步"),
+            n if n > 0 && n < count => t!("chat.turn.latest", all = count, n = n),
+            _ => crate::words::count("chat.turn.steps", count),
         });
     }
     parts.join(" · ")
@@ -682,11 +722,16 @@ fn doing(open: &Open) -> impl IntoElement + use<> {
     when(move || some.get(), move || {
         let now = ticking();
         let (open, whole) = (open.clone(), open.clone());
+        let compacts = open.room.compacts;
+        let line = computed(move || match compacts.get() {
+            true => t!("chat.compacting"),
+            false => talk.with(|t| t.as_ref().and_then(headline)).unwrap_or_default(),
+        });
         view()
             .px(px(18.0))
             .gap(px(14.0))
             .child(when(move || works.get(), move || {
-                at_work(&whole, computed(move || talk.get()), now, whole.room.unfolded)
+                at_work(&whole, computed(move || talk.get()), line, now, whole.room.unfolded)
             }))
             .child(dynamic(move || {
                 let all = beside.get();
@@ -712,11 +757,11 @@ pub fn ticking() -> Signal<u64> {
 pub fn at_work(
     open: &Open,
     talk: Memo<Option<Talk>>,
+    line: Memo<String>,
     now: Signal<u64>,
     unfolded: Signal<HashSet<u64>>,
 ) -> impl IntoElement + use<> {
     let open = open.clone();
-    let line = computed(move || talk.with(|t| t.as_ref().and_then(headline)).unwrap_or_default());
     // Open for the whole turn, which starts with what the person said.
     let begun = |t: &Talk| t.items.iter().rev().find(|i| matches!(i.body, Body::User { queued: false, .. })).map(|i| i.id);
     let id = computed(move || talk.with(|t| t.as_ref().and_then(begun)).unwrap_or(u64::MAX));
@@ -733,7 +778,7 @@ pub fn at_work(
         .my(px(-6.0))
         .gap(px(8.0))
         .role(AccessibilityRole::Button)
-        .label(move || format!("{}，{}", line.get(), if shown.get() { "收起" } else { "展开这一轮" }))
+        .label(move || t!(if shown.get() { "chat.turn.hide" } else { "chat.turn.show" }, line = line.get()))
         .active(|s| s.opacity(0.5))
         .on_press(move || {
             let id = id.get_untracked();
@@ -788,21 +833,23 @@ pub fn sign(act: Act) -> ImageAsset {
 }
 
 fn note(line: &'static str, color: nsh_core::element::AdaptiveColor) -> impl IntoElement {
-    text(line).px(px(18.0)).text_size(px(15.0)).text_color(color)
+    text(move || t!(line)).px(px(18.0)).text_size(px(15.0)).text_color(color)
 }
 
 /// Under words that the agent has not read yet.
 fn waiting(open: &Open, id: u64) -> impl IntoElement + use<> {
     let glyph = Glyph::of(Some(&pane::agent_of(open)));
     let word = match glyph {
-        Glyph::Claude => Some("立即送达"),
+        Glyph::Claude => Some("chat.queued.now"),
         // It has no way to go on with a command and listen.
-        Glyph::Codex => Some("打断并送达"),
+        Glyph::Codex => Some("chat.queued.interrupt"),
         _ => None,
     };
     // One key sends all that waits for Codex.
     let waits = open.room.waits;
     let is_last = computed(move || glyph != Glyph::Codex || waits.with(Vec::len) as u64 == u64::MAX - id);
+    let compacts = open.room.compacts;
+    let shorter = move || glyph == Glyph::Claude && compacts.get();
     let open = open.clone();
     // A second Esc would stop what the first one began.
     let pressed = signal(false);
@@ -811,7 +858,7 @@ fn waiting(open: &Open, id: u64) -> impl IntoElement + use<> {
             return;
         }
         if open.input.with_untracked(Option::is_none) {
-            return store::notice("还没连上，稍后再试");
+            return store::notice(t!("common.not_yet"));
         }
         buzz();
         pressed.set(true);
@@ -825,17 +872,21 @@ fn waiting(open: &Open, id: u64) -> impl IntoElement + use<> {
         .flex_row()
         .items_center()
         .gap(px(6.0))
-        .child(text(if glyph == Glyph::Codex { "这一步做完就读" } else { "还没读到" }).text_size(px(13.0)).text_color(INK2))
-        .child(when(move || is_last.get() && word.is_some(), move || {
+        .child(text(move || t!(match glyph {
+            Glyph::Codex => "chat.queued.after",
+            _ if shorter() => "chat.queued.compacting",
+            _ => "chat.queued",
+        })).text_size(px(13.0)).text_color(INK2))
+        .child(when(move || is_last.get() && word.is_some() && !shorter(), move || {
             let (word, press) = (word.unwrap_or_default(), press.clone());
             view()
                 .opacity(move || if pressed.get() { 0.4_f32 } else { 1.0 })
                 .hit_slop(EdgeInsets::all(px(12.0)))
                 .active(|s| s.opacity(0.5))
                 .role(AccessibilityRole::Button)
-                .label(word)
+                .label(move || t!(word))
                 .on_press(press)
-                .child(text(word).text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(TINTED))
+                .child(text(move || t!(word)).text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(TINTED))
         }))
 }
 
@@ -849,12 +900,22 @@ pub fn body(open: &Open, item: Arc<Item>, unfolded: Signal<HashSet<u64>>, made: 
                 .gap(px(6.0))
                 .child((!images.is_empty()).then(|| photo::photos(open, images, true)))
                 .child((!said.is_empty()).then(|| {
+                    let (quote, rest) = message::answered(said).map_or((None, said.clone()), |(quote, rest)| (Some(quote), rest));
+                    let words = |words: String| text(words).select_text();
                     view()
                         .bg(MINE)
                         .rounded(px(22.0))
                         .px(px(16.0))
                         .py(px(11.0))
-                        .child(text(said.clone()).text_size(px(16.0)).line_height(px(23.0)).select_text())
+                        .gap(px(7.0))
+                        .child(quote.map(|quote| {
+                            view()
+                                .flex_row()
+                                .gap(px(9.0))
+                                .child(view().w(px(3.0)).rounded(px(1.5)).bg(INK3))
+                                .child(words(quote).flex_shrink(1.0).number_of_lines(4).text_size(px(14.0)).line_height(px(20.0)).text_color(INK2))
+                        }))
+                        .child(words(rest).text_size(px(16.0)).line_height(px(23.0)))
                 }))
                 .child(queued.then(|| waiting(open, item.id)))
                 .into_element()
@@ -866,8 +927,11 @@ pub fn body(open: &Open, item: Arc<Item>, unfolded: Signal<HashSet<u64>>, made: 
             let words = text_view()
                 .markdown(linked(&said, &made.get()))
                 .selectable(true)
+                .code_block_actions(vec![TextViewCodeAction::new("copy").with_label(t!("message.copy_code"))])
                 .classes(TextViewClasses {
                     link: Some("text-[#0A5CFF] dark:text-[#4C94FF]".into()),
+                    // The code goes under it.
+                    code_block_header: Some("rounded-[8px] bg-[#F1F2F5] dark:bg-[#26282E]".into()),
                     ..TextViewClasses::default()
                 })
                 .on_link_press(move |e: &TextViewLinkPressEvent| {
@@ -887,18 +951,25 @@ pub fn body(open: &Open, item: Arc<Item>, unfolded: Signal<HashSet<u64>>, made: 
         }
         Body::Work(steps) => work(open, item.id, steps.clone(), unfolded).into_element(),
         Body::Question { questions, answers } => question(open, item.id, questions, answers.as_deref()),
-        // What a program says is no speech, and may be long.
-        Body::Told(said) => view()
-            .mx(px(18.0))
-            .px(px(14.0))
-            .py(px(10.0))
-            .rounded(px(16.0))
-            .bg(WELL)
-            .child(text(said.clone()).number_of_lines(24).select_text().text_size(px(14.5)).line_height(px(21.0)).text_color(INK2))
-            .into_element(),
-        Body::Compacted => note("较早的对话已压缩", INK3).into_element(),
-        Body::Interrupted => note("已中断", INK3).into_element(),
+        Body::Told(said) => told(said.clone()).into_element(),
+        Body::Unknown(name) => {
+            let name = name.clone();
+            told(move || t!("chat.unknown", name = name)).into_element()
+        }
+        Body::Compacted => note("chat.compacted", INK3).into_element(),
+        Body::Interrupted => note("chat.interrupted", INK3).into_element(),
     }
+}
+
+/// What a program says is no speech, and may be long.
+fn told(said: impl IntoReactive<SharedString>) -> impl IntoElement {
+    view()
+        .mx(px(18.0))
+        .px(px(14.0))
+        .py(px(10.0))
+        .rounded(px(16.0))
+        .bg(WELL)
+        .child(text(said).number_of_lines(24).select_text().text_size(px(14.5)).line_height(px(21.0)).text_color(INK2))
 }
 
 /// Marks a link to something the agent made.
@@ -970,7 +1041,8 @@ fn linked(said: &str, made: &[Artifact]) -> String {
 pub fn summary(steps: &[Step]) -> String {
     let count = |test: &dyn Fn(&Step) -> bool| steps.iter().filter(|s| test(s)).count();
     if let Some(step) = steps.iter().rev().find(|s| s.outcome == Outcome::Running) {
-        return format!("正在{}", describe(step));
+        let (line, what) = step_words(step, true);
+        return t!(line, what = what);
     }
     if let [step] = steps {
         return describe(step);
@@ -984,45 +1056,65 @@ pub fn summary(steps: &[Step]) -> String {
     files.dedup();
     let mut parts = Vec::new();
     for (n, what) in [
-        (files.len(), "改了 # 个文件"),
-        (count(&|s| s.act == Act::Run), "运行了 # 条命令"),
-        (count(&|s| matches!(s.act, Act::Read | Act::Search)), "查看了 # 处"),
-        (count(&|s| s.act == Act::Web), "上网查了 # 次"),
-        (count(&|s| s.act == Act::Delegate), "分派了 # 个任务"),
+        (files.len(), "chat.did.edit"),
+        (count(&|s| s.act == Act::Run), "chat.did.run"),
+        (count(&|s| matches!(s.act, Act::Read | Act::Search)), "chat.did.look"),
+        (count(&|s| s.act == Act::Web), "chat.did.web"),
+        (count(&|s| s.act == Act::Delegate), "chat.did.delegate"),
     ] {
         if n > 0 {
-            parts.push(what.replace('#', &n.to_string()));
+            parts.push(crate::words::count(what, n));
         }
     }
     if parts.is_empty() {
-        parts.push(format!("用了 {} 次工具", steps.len()));
+        parts.push(crate::words::count("chat.did.use", steps.len()));
     }
     // Two say enough; the rest is a tap away.
     parts.truncate(2);
-    parts.join("，")
+    capital(&parts.join(&*t!("chat.and")))
+}
+
+/// As a line begins.
+fn capital(line: &str) -> String {
+    let mut rest = line.chars();
+    rest.next().into_iter().flat_map(char::to_uppercase).chain(rest).collect()
+}
+
+/// The key of what is said of a step, and what it is about. `alone`: nothing
+/// around the words tells that it runs.
+fn step_words(step: &Step, alone: bool) -> (&'static str, String) {
+    let file = step.what.rsplit('/').next().unwrap_or_default();
+    let ([now, live, done], what) = match step.act {
+        Act::Read => (["chat.step.read.now", "chat.step.read.live", "chat.step.read.done"], file),
+        Act::Search => (["chat.step.search.now", "chat.step.search.live", "chat.step.search.done"], step.what.as_str()),
+        Act::Edit => (["chat.step.edit.now", "chat.step.edit.live", "chat.step.edit.done"], file),
+        Act::Create => (["chat.step.create.now", "chat.step.create.live", "chat.step.create.done"], file),
+        Act::Run => match &step.why {
+            Some(why) => (["chat.step.why.now", "chat.step.why.live", "chat.step.why.done"], why.as_str()),
+            None => (["chat.step.run.now", "chat.step.run.live", "chat.step.run.done"], step.what.as_str()),
+        },
+        Act::Web => (["chat.step.web.now", "chat.step.web.live", "chat.step.web.done"], step.what.as_str()),
+        Act::Delegate => (["chat.step.delegate.now", "chat.step.delegate.live", "chat.step.delegate.done"], step.what.as_str()),
+        Act::Other => (["chat.step.use.now", "chat.step.use.live", "chat.step.use.done"], step.tool.as_str()),
+    };
+    let line = match step.outcome {
+        Outcome::Running if alone => now,
+        Outcome::Running => live,
+        _ => done,
+    };
+    (line, what.to_owned())
 }
 
 fn describe(step: &Step) -> String {
-    let file = || step.what.rsplit('/').next().unwrap_or_default().to_owned();
-    match step.act {
-        Act::Read => format!("读取 {}", file()),
-        Act::Search => format!("搜索 {}", step.what),
-        Act::Edit => format!("修改 {}", file()),
-        Act::Create => format!("新建 {}", file()),
-        Act::Run => match &step.why {
-            Some(why) => format!("运行：{why}"),
-            None => format!("运行 {}", step.what),
-        },
-        Act::Web => format!("查网页 {}", step.what),
-        Act::Delegate => format!("分派：{}", step.what),
-        Act::Other => format!("使用 {}", step.tool),
-    }
+    let (line, what) = step_words(step, false);
+    t!(line, what = what)
 }
 
 fn work(open: &Open, id: u64, steps: Vec<Step>, unfolded: Signal<HashSet<u64>>) -> impl IntoElement + use<> {
     let open = open.clone();
     let failed = steps.last().is_some_and(|s| s.outcome == Outcome::Failed);
-    let line = summary(&steps);
+    let steps = Rc::new(steps);
+    let all = steps.clone();
     let shown = computed(move || unfolded.with(|u| u.contains(&id)));
     view()
         .px(px(18.0))
@@ -1044,13 +1136,13 @@ fn work(open: &Open, id: u64, steps: Vec<Step>, unfolded: Signal<HashSet<u64>>) 
                     });
                 })
                 .child(
-                    text(line)
+                    text(move || summary(&all))
                         .flex_1()
                         .number_of_lines(2)
                         .text_size(px(15.0))
                         .text_color(INK2),
                 )
-                .child(failed.then(|| text("有失败").text_size(px(13.0)).text_color(RED)))
+                .child(failed.then(|| text(|| t!("chat.failed")).text_size(px(13.0)).text_color(RED)))
                 .child(dynamic(move || icon(if shown.get() { DOWN } else { NEXT }, 14.0, INK3))),
         )
         .child(when(move || shown.get(), move || {
@@ -1065,6 +1157,7 @@ fn work(open: &Open, id: u64, steps: Vec<Step>, unfolded: Signal<HashSet<u64>>) 
 fn detail(open: &Open, step: &Step) -> impl IntoElement + use<> {
     let src = sign(step.act);
     let color = if step.outcome == Outcome::Failed { RED } else { INK2 };
+    let (line, what) = step_words(step, false);
     let command = (step.act == Act::Run && step.why.is_some()).then(|| mono(&step.what, 6, INK));
     let output = (!step.output.is_empty()).then(|| mono(last_lines(&step.output, 12), 12, color));
     let change = step.change.as_ref().map(|(old, new)| {
@@ -1084,7 +1177,7 @@ fn detail(open: &Open, step: &Step) -> impl IntoElement + use<> {
             view()
                 .flex_1()
                 .gap_1()
-                .child(text(describe(step)).number_of_lines(2).text_size(px(15.0)))
+                .child(text(move || t!(line, what = what)).number_of_lines(2).text_size(px(15.0)))
                 .child(command)
                 .child(change)
                 .child(output)
@@ -1141,7 +1234,7 @@ fn give(open: &Open, id: u64, questions: Vec<Question>) {
         return;
     }
     if open.input.with_untracked(Option::is_none) {
-        return store::notice("还没连上，稍后再试");
+        return store::notice(t!("common.not_yet"));
     }
     let picks = untracked(|| picked(open, id, questions.len()));
     giving.set(true);
@@ -1156,7 +1249,7 @@ fn give(open: &Open, id: u64, questions: Vec<Question>) {
                 timer(std::time::Duration::from_millis(100)).await;
             }
         } else {
-            store::notice("没能替你选好，切到终端看看");
+            store::notice(t!("chat.ask.failed"));
         }
         giving.set(false);
     });
@@ -1199,7 +1292,7 @@ fn question(open: &Open, id: u64, questions: &[Question], answers: Option<&[(Str
             .child(text(q.text.clone()).text_size(px(15.0)).text_color(INK2))
             .child(match answer {
                 Some(answer) => text(answer).text_size(px(16.0)).text_color(INK),
-                None => text("没有回答").text_size(px(16.0)).text_color(INK2),
+                None => text(|| t!("chat.ask.none")).text_size(px(16.0)).text_color(INK2),
             })
     });
     view().px(px(16.0)).gap_3().child(cards.collect::<Vec<_>>()).into_element()
@@ -1278,7 +1371,7 @@ fn choices(open: &Open, id: u64, questions: &[Question], live: bool) -> impl Int
             let open = open.clone();
             dynamic(move || {
                 let own = picked(&open, id, count)[at].own.clone();
-                let open = open.clone();
+                let (open, said) = (open.clone(), own.clone());
                 (!own.is_empty()).then(|| {
                     view()
                         .flex_row()
@@ -1287,7 +1380,7 @@ fn choices(open: &Open, id: u64, questions: &[Question], live: bool) -> impl Int
                         .min_h(px(44.0))
                         .items_center()
                         .role(AccessibilityRole::Button)
-                        .label(format!("去掉自己写的：{own}"))
+                        .label(move || t!("chat.ask.remove", own = said))
                         .on_press(move || {
                             if !giving.get_untracked() {
                                 let mut picks = untracked(|| picked(&open, id, count));
@@ -1307,7 +1400,7 @@ fn choices(open: &Open, id: u64, questions: &[Question], live: bool) -> impl Int
             .pt(px(16.0))
             .pb(px(8.0))
             .child(text(q.text.clone()).text_size(px(17.0)).line_height(px(23.0)).font_weight(FontWeight::SEMIBOLD))
-            .child((live && (many || short)).then(|| text(if many { "可多选" } else { "点一下就发送" }).pt(px(3.0)).text_size(px(13.0)).text_color(INK2)))
+            .child((live && (many || short)).then(|| text(move || t!(if many { "chat.ask.many" } else { "chat.ask.short" })).pt(px(3.0)).text_size(px(13.0)).text_color(INK2)))
             .child(view().pt(px(4.0)).child(rows.collect::<Vec<_>>()).child(own))
     });
     let left = {
@@ -1339,7 +1432,7 @@ fn choices(open: &Open, id: u64, questions: &[Question], live: bool) -> impl Int
         dynamic(move || {
             let (send, skip) = (send.clone(), skip.clone());
             match giving.get() {
-                true => text("正在提交…").text_center().py(px(12.0)).text_size(px(15.0)).text_color(INK2).into_element(),
+                true => text(|| t!("chat.ask.sending")).text_center().py(px(12.0)).text_size(px(15.0)).text_color(INK2).into_element(),
                 false => view()
                     .flex_row()
                     .gap(px(8.0))
@@ -1353,13 +1446,13 @@ fn choices(open: &Open, id: u64, questions: &[Question], live: bool) -> impl Int
                             .role(AccessibilityRole::Button)
                             .active(|s| s.opacity(0.6))
                             .on_press(skip)
-                            .child(text("不回答").text_size(px(16.0)).text_color(INK2)),
+                            .child(text(|| t!("chat.ask.skip")).text_size(px(16.0)).text_color(INK2)),
                     )
                     .child((!short).then(|| {
                         let line = move || match left.get() {
-                            0 if unsent.get() => "先发送下面写的".to_owned(),
-                            0 => "提交".to_owned(),
-                            left => format!("还差 {left} 题"),
+                            0 if unsent.get() => t!("chat.ask.unsent"),
+                            0 => t!("chat.ask.submit"),
+                            left => crate::words::count("chat.ask.left", left),
                         };
                         view()
                             .flex_1()
@@ -1383,6 +1476,7 @@ fn choices(open: &Open, id: u64, questions: &[Question], live: bool) -> impl Int
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::tests::speaking;
 
     fn step(act: Act, what: &str, outcome: Outcome) -> Step {
         Step {
@@ -1424,6 +1518,7 @@ mod tests {
             step(Act::Read, "/a/c.rs", Outcome::Done),
         ];
         assert_eq!(summary(&steps), "改了 1 个文件，运行了 1 条命令");
+        speaking("en", || assert_eq!(summary(&steps), "Edited 1 file, ran 1 command"));
         steps.push(step(Act::Read, "/a/d.rs", Outcome::Running));
         assert_eq!(summary(&steps), "正在读取 d.rs");
     }
@@ -1443,6 +1538,7 @@ mod tests {
             ..Talk::default()
         };
         assert_eq!(headline(&talk).as_deref(), Some("运行 make"));
+        speaking("en", || assert_eq!(headline(&talk).as_deref(), Some("Running make")));
         let left = settled(&talk);
         // The run it is in stands with the line that lives, whole.
         assert_eq!(left.iter().map(|i| i.id).collect::<Vec<_>>(), [1, 2]);
@@ -1456,6 +1552,7 @@ mod tests {
         talk.items.pop();
         talk.now.turn = Some(1_000);
         assert_eq!(turn(&talk, 66_000), "本轮 1 分 5 秒 · 共 2 步");
+        speaking("en", || assert_eq!(turn(&talk, 66_000), "This turn: 1m 5s · 2 steps"));
         talk.items.pop();
         assert_eq!(headline(&talk).as_deref(), Some("正在思考"));
         talk.mood = Mood::Idle;
@@ -1466,5 +1563,18 @@ mod tests {
     fn long_output_keeps_its_end() {
         assert_eq!(last_lines("1\n2\n3", 2), "2\n3");
         assert_eq!(last_lines("1", 2), "1");
+    }
+
+    #[test]
+    fn words_that_wait_are_shown_once() {
+        let said = |text: &str, queued| Arc::new(Item { id: 1, body: Body::User { text: text.into(), images: Vec::new(), queued } });
+        let waits = [("go on".to_owned(), Vec::new(), 0)];
+        let mut talk = Talk { mood: Mood::Working, ..Default::default() };
+        assert_eq!(unread(&talk, &waits).len(), 1);
+        // Its record has them as well, or it has read them.
+        talk.items = vec![said("go on", true)];
+        assert!(unread(&talk, &waits).is_empty());
+        talk.items = vec![said("go on", false)];
+        assert!(unread(&talk, &waits).is_empty());
     }
 }

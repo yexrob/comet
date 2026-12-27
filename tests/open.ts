@@ -1,10 +1,11 @@
 // `open`, for runs without a window too (`nsh test` without `--target`):
-// nothing is drawn there, so a picture is passed over. All else is tested.
+// nothing is drawn there, so a picture is passed over. All else is tested. The
+// app speaks Chinese, unless a test asks for another language.
 import { open as start } from "nsh/test";
 
 export const open: typeof start = async (entry, options) => {
   // Its menus are then the ones of the development host.
-  const app = await start(entry, { platform: "macos", ...options });
+  const app = await start(entry, { platform: "macos", locale: "zh-CN", ...options });
   return new Proxy(app, {
     get(target, name) {
       const value = Reflect.get(target, name, target);

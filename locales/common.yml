@@ -1,0 +1,87 @@
+_version: 2
+
+# Words that several parts of the app use, each in one meaning.
+
+common.cancel: { en: Cancel, zh: 取消 }
+common.back: { en: Back, zh: 返回 }
+common.close: { en: Close, zh: 关闭 }
+common.save: { en: Save, zh: 保存 }
+common.add: { en: Add, zh: 添加 }
+common.open: { en: Open, zh: 打开 }
+common.view: { en: View, zh: 查看 }
+common.send: { en: Send, zh: 发送 }
+common.copy: { en: Copy, zh: 复制 }
+common.paste: { en: Paste, zh: 粘贴 }
+common.undo: { en: Undo, zh: 撤销 }
+common.search: { en: Search, zh: 搜索 }
+common.more: { en: More, zh: 更多 }
+common.name: { en: Name, zh: 名字 }
+common.user: { en: User name, zh: 用户名 }
+common.settings: { en: Settings, zh: 设置 }
+common.keyboard: { en: Keyboard, zh: 键盘 }
+common.system_keyboard: { en: System keyboard, zh: 系统键盘 }
+common.terminal: { en: Terminal, zh: 终端 }
+common.looks: { en: Appearance, zh: 外观 }
+common.as_system: { en: Match system, zh: 跟随系统 }
+common.light: { en: Light, zh: 浅色 }
+common.dark: { en: Dark, zh: 深色 }
+common.terminal_theme: { en: Terminal theme, zh: 终端主题 }
+common.haptic: { en: Haptic feedback, zh: 触感反馈 }
+
+common.allow: { en: Allow, zh: 允许 }
+common.allow_once: { en: Allow once, zh: 允许一次 }
+common.deny: { en: Deny, zh: 拒绝 }
+common.needs_approval: { en: Needs approval, zh: 等你批准 }
+common.running: { en: Running, zh: 运行中 }
+common.change_model: { en: Change model, zh: 换模型 }
+
+common.this_mac: { en: This Mac, zh: 这台 Mac }
+# In a sentence, for the device Comet is used on.
+common.device.mac: { en: this Mac, zh: 这台 Mac }
+common.device.phone: { en: this iPhone, zh: 手机 }
+common.remote_desktop: { en: Remote desktop, zh: 远程桌面 }
+common.end_control: { en: End control, zh: 结束控制 }
+common.open_comet: { en: Open Comet, zh: 打开 Comet }
+common.pair: { en: Pair, zh: 配对 }
+common.not_a_code: { en: This isn’t a Comet code, zh: 这不是 Comet 的二维码 }
+common.add_computer: { en: Add computer, zh: 添加电脑 }
+common.edit_computer: { en: Edit computer, zh: 编辑电脑 }
+common.switch_computer: { en: Switch computer, zh: 切换电脑 }
+common.connect: { en: Connect, zh: 连接 }
+common.reconnect: { en: Reconnect, zh: 重新连接 }
+common.try_again: { en: Try again, zh: 重试 }
+common.connected: { en: Connected, zh: 已连接 }
+common.connecting: { en: Connecting…, zh: 正在连接 }
+common.connecting_to: { en: "Connecting to %{name}…", zh: "正在连接 %{name}" }
+common.not_reached: { en: Couldn’t connect, zh: 没有连上 }
+common.not_yet: { en: Not connected yet. Try again in a moment., zh: 还没连上，稍后再试 }
+common.computer_away: { en: The computer isn’t connected, zh: 电脑没有连接 }
+common.none_connected: { en: No computer connected yet, zh: 还没有连接电脑 }
+common.slow:
+  en: This is taking longer than usual. Check whether the computer is asleep, or try another network.
+  zh: 比平时久。看看电脑是否睡眠，或换个网络。
+common.paused: { en: Connections are paused on the computer, zh: 电脑上暂停了远程控制 }
+common.keychain_full: { en: "Couldn’t save to the keychain: %{why}", zh: "无法存进钥匙串：%{why}" }
+
+common.new_session: { en: New session, zh: 新建会话 }
+common.new_tab: { en: New tab, zh: 新建标签 }
+common.close_tab: { en: Close tab, zh: 关闭标签 }
+common.all_tabs: { en: Tab overview, zh: 全部标签 }
+common.overview: { en: Tab overview, zh: 标签总览 }
+common.new_split: { en: New split, zh: 新建分屏 }
+common.close_split: { en: Close split, zh: 关闭分屏 }
+
+common.all_artifacts: { en: All artifacts, zh: 全部产物 }
+common.close_artifact: { en: Close artifact, zh: 关闭产物 }
+common.annotate: { en: Annotate, zh: 批注 }
+common.split_view: { en: Split view, zh: 上下分屏 }
+common.own_window: { en: Separate window, zh: 独立窗口 }
+common.copy_image: { en: Copy image, zh: 复制图片 }
+common.file: { en: File, zh: 文件 }
+
+common.last_connected: { en: "Last connected %{ago}", zh: "上次连接：%{ago}" }
+common.just_now: { en: just now, zh: 刚刚 }
+common.minutes_ago: { en: "%{n} min ago", zh: "%{n} 分钟前" }
+common.hours_ago: { en: "%{n} hr ago", zh: "%{n} 小时前" }
+common.days_ago.one: { en: "%{n} day ago", zh: "%{n} 天前" }
+common.days_ago.more: { en: "%{n} days ago", zh: "%{n} 天前" }

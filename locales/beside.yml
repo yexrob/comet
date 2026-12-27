@@ -1,0 +1,13 @@
+_version: 2
+
+# What runs in the background of a conversation: commands and subagents.
+
+beside.running: { en: "%{n} running in the background", zh: "后台在跑 %{n} 项" }
+beside.others: { en: "%{n} more", zh: "另外 %{n} 项" }
+beside.view: { en: "View %{what}", zh: "看 %{what}" }
+
+# One of them on its own page. The time it has taken follows.
+beside.goes: { en: "Running · %{time}", zh: "进行中 · %{time}" }
+beside.ended: { en: "Ended · %{time}", zh: "已结束 · %{time}" }
+beside.no_output: { en: No output yet, zh: 还没有输出 }
+beside.no_record: { en: This task left nothing to read, zh: 这项任务没有留下可以读的记录 }

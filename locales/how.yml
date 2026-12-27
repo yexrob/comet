@@ -1,0 +1,96 @@
+_version: 2
+
+# The row under a conversation, and what unfolds from it: which model an
+# agent has, how long it thinks, what it may do and how much it remembers.
+
+how.hide: { en: Hide settings, zh: 收起设置 }
+how.changing: { en: Switching…, zh: 正在切换… }
+
+# The row, read aloud: “Agent settings: Opus 5.6, thinking level Medium, Full access, context 308K”.
+how.short: { en: "Agent settings: %{all}", zh: "运行方式：%{all}" }
+how.short.comma: { en: ", ", zh: "，" }
+how.short.level: { en: "thinking level %{level}", zh: "思考等级%{level}" }
+how.short.context: { en: "context %{used}", zh: "上下文 %{used}" }
+
+# Followed by the level.
+how.thinking: { en: Thinking, zh: 思考 }
+how.level: { en: Thinking level, zh: 思考等级 }
+how.level.now: { en: "Thinking level %{level}", zh: "思考等级 %{level}" }
+how.level.choose: { en: Now choose a thinking level, zh: 再选思考等级 }
+how.level.missing: { en: "This model has no “%{level}” level", zh: "这个型号没有“%{level}”这一档" }
+how.level.none: { en: None, zh: 不思考 }
+how.level.minimal: { en: Minimal, zh: 极低 }
+how.level.low: { en: Low, zh: 低 }
+how.level.medium: { en: Medium, zh: 中 }
+how.level.high: { en: High, zh: 高 }
+how.level.xhigh: { en: Extra high, zh: 超高 }
+how.level.max: { en: Max, zh: 最高 }
+# Opens the levels above these.
+how.level.higher: { en: Higher…, zh: 更高… }
+
+how.model: { en: Model, zh: 模型 }
+how.model.choose: { en: Choose a model, zh: 选择模型 }
+how.model.terminal: { en: More models in the terminal, zh: 更多型号，去终端选 }
+how.model.high: { en: "%{name} · Higher usage", zh: "%{name} · 更费用量" }
+how.model.most: { en: "%{name} · Highest usage", zh: "%{name} · 用量最多" }
+how.model.waits: { en: "%{name} · Adjustable when idle", zh: "%{name} · 停下来后可调" }
+how.model.lasts: { en: New conversations will use it too., zh: 新对话也会用它。 }
+how.model.lasts.long:
+  en: New conversations will use it too. This one is long, so the first answer after switching takes longer and adds more to your usage.
+  zh: 新对话也会用它。这个对话较长，换了以后下一次回答会慢些，用量也多些。
+
+# One of a list, read aloud: “Model: Opus, selected”.
+how.choice: { en: "%{of}: %{name}", zh: "%{of} %{name}" }
+how.choice.on: { en: "%{of}: %{name}, selected", zh: "%{of} %{name}，已选" }
+
+how.permissions: { en: Permissions, zh: 权限 }
+how.permissions.choose: { en: Choose permissions, zh: 选择权限 }
+how.permissions.now: { en: "Permissions: %{name}", zh: "权限：%{name}" }
+how.permissions.change: { en: "Change permissions, currently %{name}", zh: "换权限，现在是%{name}" }
+
+# What it may do: in one word for a narrow row, in full, and what it means.
+how.ask: { en: Ask, zh: 询问 }
+how.ask.full: { en: Ask every time, zh: 每次询问 }
+how.ask.means: { en: Asks before it edits files or runs commands, zh: 改文件、跑命令前先问你 }
+how.edits: { en: Edit, zh: 改文件 }
+how.edits.full: { en: Edit automatically, zh: 自动改文件 }
+how.edits.means: { en: "Edits files without asking, asks about the rest", zh: 改文件不问，其他仍会问你 }
+how.edits.codex: { en: Asks only to go online or outside the project, zh: 项目里放手做，联网或动项目外才问 }
+how.plan: { en: Plan, zh: 计划 }
+how.plan.full: { en: Plan only, zh: 只做计划 }
+how.plan.means: { en: "Writes a plan first, starts after you agree", zh: 先写计划，你同意后才动手 }
+how.auto: { en: Auto, zh: 自动 }
+how.auto.full: { en: Auto, zh: 自动判断 }
+how.auto.means: { en: Asks only when it finds something risky, zh: 它觉得有风险时才问你 }
+how.auto.model: { en: The model decides what to allow or block, zh: 由模型判断放行还是拦下 }
+how.read: { en: Read only, zh: 只读 }
+how.read.means: { en: "Can read, but not change anything", zh: 只能看，不能改 }
+how.read.codex: { en: "Only reads, asks before changing anything", zh: 只看，要改会先问你 }
+how.all: { en: Full access, zh: 全部允许 }
+how.all.means: { en: Edits files and runs commands without asking, zh: 改文件、跑命令都不再问你 }
+how.all.restart:
+  en: For full access, restart Claude Code with --dangerously-skip-permissions
+  zh: 要用“全部允许”，得在电脑上带 --dangerously-skip-permissions 重开 Claude Code
+how.all.sure:
+  en: From now on, Codex can edit any file on the computer and run commands with internet access without asking you.
+  zh: 以后 Codex 改电脑上任何文件、联网跑命令，都不再问你。
+how.all.yes: { en: Allow full access, zh: 确认全部允许 }
+
+how.missing: { en: "“%{name}” isn’t available in this session", zh: "这个会话里没有“%{name}”这一档" }
+how.missing.codex: { en: "“%{name}” isn’t available in this version of Codex", zh: "这个 Codex 没有“%{name}”这一档" }
+how.missing.this: { en: Not available in this session, zh: 这个会话里没有这一档 }
+how.missed: { en: Couldn’t switch. Check the terminal., zh: 没有换成，去终端看看 }
+how.missed.now: { en: "Couldn’t switch. “%{name}” is now on.", zh: "没有换成，现在是“%{name}”" }
+how.waits: { en: You can switch once the agent stops, zh: 等它停下来再换 }
+how.waits.this: { en: You can switch to this once the agent stops, zh: 等它停下来再换成这一档 }
+how.answer: { en: Answer the agent’s question first, zh: 先回答它的问题 }
+how.list_changed: { en: The list changed. Choose again., zh: 列表变了，再选一次 }
+
+how.context: { en: "Context used: %{used}", zh: "上下文已用 %{used}" }
+how.context.of: { en: "Context %{used} / %{room} (%{part}%)", zh: "上下文 %{used} / %{room}（%{part}%）" }
+how.compact: { en: Compact conversation, zh: 压缩对话 }
+# The same on a narrow button beside the context.
+how.compact.short: { en: Compact, zh: 压缩对话 }
+how.compact.sure: { en: "Compact the conversation into a summary? Details may be lost.", zh: 把前面的对话压缩成摘要？细节可能会丢。 }
+how.compact.yes: { en: Compact, zh: 确认压缩 }
+how.compact.waits: { en: You can compact once the agent stops, zh: 等它停下来再压缩 }

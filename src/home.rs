@@ -7,8 +7,13 @@ use comet_core::{
     host::Phase,
     model,
 };
-use nsh_base::{MenuButtonItem, context_menu, input, menu_button, nav_page};
-use nsh_core::{GlassEffect, ScrollbarSetting, element::{AdaptiveColor, ElementRef, NavPage, Owner, ScrollEvent}, prelude::*};
+use nsh_base::{MenuButtonItem, context_menu, input, nav_page};
+use nsh_core::{
+    GlassEffect, ScrollbarSetting,
+    element::{AdaptiveColor, ElementRef, NavPage, Owner, ScrollEvent},
+    platform::{CellularData, NetworkKind},
+    prelude::*,
+};
 
 use crate::{
     card::{self, Card},
@@ -17,6 +22,7 @@ use crate::{
     prefs, settings,
     store::{self, Live, Route},
     ui::*,
+    words::{count, t},
 };
 
 /// A tab as a row of the list.
@@ -54,6 +60,7 @@ struct Section {
 fn sections(live: &Live, asked: &str, only: Option<Source>) -> Vec<Section> {
     let asked = asked.trim().to_lowercase();
     let home = live.state.offer.home.as_str();
+    let whose = live.computer.shown_name();
     let all = live.state.sessions.iter().flatten().filter(|s| only.is_none_or(|o| o == s.source));
     all.filter_map(|session| {
         let key = format!("{}/{}/{}", live.computer.id, session.source.name(), session.id);
@@ -63,7 +70,7 @@ fn sections(live: &Live, asked: &str, only: Option<Source>) -> Vec<Section> {
             .map(|tab| row_of(live, home, session, tab))
             .filter(|r| {
                 asked.is_empty()
-                    || [&r.title, &r.path, &session.name, &live.computer.name]
+                    || [&r.title, &r.path, &session.name, &whose]
                         .iter()
                         .any(|word| word.to_lowercase().contains(&asked))
             })
@@ -119,6 +126,7 @@ pub fn row_of(live: &Live, home: &str, session: &Session, tab: &Tab) -> Row {
 fn agents(live: &Live, asked: &str, only: Option<Source>) -> Vec<Row> {
     let asked = asked.trim().to_lowercase();
     let home = live.state.offer.home.as_str();
+    let whose = live.computer.shown_name();
     let mut rows = Vec::new();
     for session in live.state.sessions.iter().flatten().filter(|s| only.is_none_or(|o| o == s.source)) {
         for tab in &session.tabs {
@@ -134,7 +142,7 @@ fn agents(live: &Live, asked: &str, only: Option<Source>) -> Vec<Row> {
                 if row.state == Some(AgentState::Idle) && crate::room::doing(&row.computer, &row.at, row.alone).is_some() {
                     row.state = Some(AgentState::Working);
                 }
-                let words = [&row.title, &row.session, &live.computer.name];
+                let words = [&row.title, &row.session, &whose];
                 if asked.is_empty() || words.iter().any(|w| w.to_lowercase().contains(&asked)) {
                     rows.push(row);
                 }
@@ -159,17 +167,17 @@ fn activity(asked: &str, only: Option<Source>) -> Vec<Section> {
         all.iter().flat_map(of).collect()
     };
     [
-        ("需要你", vec![AgentState::Blocked, AgentState::Error]),
-        ("运行中", vec![AgentState::Working]),
-        ("已完成", vec![AgentState::Done]),
-        ("空闲", vec![AgentState::Idle]),
+        ("home.needs_you", vec![AgentState::Blocked, AgentState::Error]),
+        ("common.running", vec![AgentState::Working]),
+        ("home.done", vec![AgentState::Done]),
+        ("home.idle", vec![AgentState::Idle]),
     ]
     .into_iter()
     .filter_map(|(name, states)| {
         let rows: Vec<Row> = rows.iter().filter(|r| r.state.is_some_and(|s| states.contains(&s))).cloned().collect();
         (!rows.is_empty()).then(|| Section {
             key: format!("agents/{name}"),
-            name: name.to_owned(),
+            name: t!(name),
             source: None,
             session: String::new(),
             computer: String::new(),
@@ -393,25 +401,25 @@ pub fn empty(card: Signal<Option<Card>>) -> impl IntoElement {
         .pt(move || px(if sided() { 0.0 } else if flat() { 40.0 } else { 210.0 }))
         .px(px(24.0))
         .child(icon(LAPTOP, 56.0, INK3))
-        .child(text("还没有电脑").text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD))
+        .child(text(|| t!("home.empty")).text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD))
         .child(
-            text("和 Mac 上的 Comet 配对，它的终端、对话和屏幕就都在这里了。")
+            text(|| t!("home.empty.hint"))
                 .text_center()
                 .text_size(px(17.0))
                 .line_height(px(24.0))
                 .text_color(INK2),
         )
-        .child(main_button("添加电脑", || true, move || card.set(Some(Card::New))).mt(px(18.0)))
+        .child(main_button("common.add_computer", || true, move || card.set(Some(Card::New))).mt(px(18.0)))
 }
 
-fn none(title: String, hint: &'static str) -> impl IntoElement {
+fn none(title: &'static str, hint: &'static str) -> impl IntoElement {
     view()
         .items_center()
         .gap(px(6.0))
         .pt(px(90.0))
         .px(px(24.0))
-        .child(text(title).text_center().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD))
-        .child(text(hint).text_center().text_size(px(16.0)).line_height(px(24.0)).text_color(INK2))
+        .child(text(move || t!(title)).text_center().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD))
+        .child(text(move || t!(hint)).text_center().text_size(px(16.0)).line_height(px(24.0)).text_color(INK2))
 }
 
 fn needs(asked: Signal<String>) -> impl IntoElement {
@@ -421,8 +429,8 @@ fn needs(asked: Signal<String>) -> impl IntoElement {
         .child(when(
             move || all.with(Vec::is_empty),
             || match store::computers().iter().all(|c| c.state.phase == Phase::Off) {
-                true => none("还没有连接电脑".into(), "回到电脑那一页，点“连接”。"),
-                false => none("没有 agent 在运行".into(), "在电脑上打开 Claude Code 或 Codex，这里会显示谁在等你。"),
+                true => none("common.none_connected", "home.none_connected.hint"),
+                false => none("home.no_agents", "home.no_agents.hint"),
             },
         ))
 }
@@ -433,13 +441,13 @@ pub fn route(live: &Live) -> String {
         return String::new();
     }
     let way = match live.state.offer.route {
-        model::Route::Lan => "局域网",
-        model::Route::Direct => "直连",
-        model::Route::Relay => "中继",
-        model::Route::Unknown => "",
+        model::Route::Lan => t!("home.route.lan"),
+        model::Route::Direct => t!("home.route.direct"),
+        model::Route::Relay => t!("home.route.relay"),
+        model::Route::Unknown => String::new(),
     };
     let time = live.state.latency.map(|t| format!("{} ms", t.as_millis().max(1)));
-    match (way, time) {
+    match (way.as_str(), time) {
         ("", None) => String::new(),
         ("", Some(time)) => time,
         (way, None) => way.to_owned(),
@@ -451,12 +459,12 @@ pub fn route(live: &Live) -> String {
 pub fn status(live: &Live) -> Option<String> {
     let state = &live.state;
     match &state.phase {
-        Phase::Connecting => Some("正在连接…".into()),
-        Phase::Confirm { .. } => Some("第一次连接，需要核对指纹".into()),
-        Phase::Reconnecting(fault) => Some(format!("{}，正在重连…", why(fault))),
+        Phase::Connecting => Some(t!("home.connecting")),
+        Phase::Confirm { .. } => Some(t!("home.first_time")),
+        Phase::Reconnecting(fault) => Some(t!("home.again", why = why(fault))),
         Phase::Failed(fault) => Some(why(fault)),
-        Phase::Online if live.sources().is_empty() => Some("没有找到 Rex、tmux 或 herdr，先装一个".into()),
-        Phase::Online if state.sessions.as_ref().is_some_and(Vec::is_empty) => Some("没有正在运行的会话".into()),
+        Phase::Online if live.sources().is_empty() => Some(t!("home.no_source")),
+        Phase::Online if state.sessions.as_ref().is_some_and(Vec::is_empty) => Some(t!("home.no_sessions")),
         Phase::Online | Phase::Off => None,
     }
 }
@@ -469,17 +477,25 @@ pub fn join(id: &str, card: Signal<Option<Card>>) {
     }
 }
 
+/// Whether the phone keeps Comet from the only network there is. Where the
+/// system asks for this, Comet may have been given Wi-Fi alone.
+fn is_barred() -> bool {
+    let now = network();
+    now.cellular_data == CellularData::Restricted && !matches!(now.kind, NetworkKind::Wifi | NetworkKind::Wired)
+}
+
 pub fn why(fault: &comet_core::Fault) -> String {
     use comet_core::Fault::*;
     match fault {
-        Unreachable(_) => "连不上这个地址".to_owned(),
-        AuthRefused => "登录被拒绝，检查用户名和密码".to_owned(),
-        BadKey(_) => "私钥无法读取".to_owned(),
-        HostKeyChanged(_) => "电脑的指纹变了，已停止连接".to_owned(),
-        HostKeyRejected => "没有信任这台电脑".to_owned(),
-        Unpaired => "这台电脑不认识这台设备，请重新配对".to_owned(),
-        Paused => "电脑上暂停了远程控制".to_owned(),
-        Lost => "连接断开".to_owned(),
+        Unreachable(_) | Lost if is_barred() => t!("home.why.barred"),
+        Unreachable(_) => t!("home.why.unreachable"),
+        AuthRefused => t!("home.why.refused"),
+        BadKey(_) => t!("home.why.bad_key"),
+        HostKeyChanged(_) => t!("home.why.changed"),
+        HostKeyRejected => t!("home.why.untrusted"),
+        Unpaired => t!("home.why.unpaired"),
+        Paused => t!("common.paused"),
+        Lost => t!("home.why.lost"),
         Remote(text) => text.clone(),
     }
 }
@@ -492,16 +508,19 @@ enum Help {
     Edit,
     Scan,
     Retry,
+    /// The phone's own settings.
+    Allow,
 }
 
 impl Help {
     fn word(self) -> &'static str {
         match self {
-            Self::Join => "连接",
-            Self::Check => "核对",
-            Self::Edit => "修改",
-            Self::Scan => "配对",
-            Self::Retry => "重试",
+            Self::Join => "common.connect",
+            Self::Check => "home.help.check",
+            Self::Edit => "home.help.edit",
+            Self::Scan => "common.pair",
+            Self::Retry => "common.try_again",
+            Self::Allow => "home.help.allow",
         }
     }
 
@@ -512,13 +531,15 @@ impl Help {
             Self::Scan => card.set(Some(Card::New)),
             Self::Edit => card.set(store::computer(id).map(Card::Edit)),
             Self::Retry => store::retry(id),
+            Self::Allow => drop(nsh_core::mobile::open_app_settings()),
         }
     }
 }
 
 fn help(phase: &Phase) -> Option<Help> {
-    use comet_core::Fault::{AuthRefused, BadKey, Unpaired};
+    use comet_core::Fault::{AuthRefused, BadKey, Lost, Unpaired, Unreachable};
     match phase {
+        Phase::Failed(Unreachable(_) | Lost) | Phase::Reconnecting(_) if is_barred() => Some(Help::Allow),
         Phase::Off => Some(Help::Join),
         Phase::Confirm { .. } => Some(Help::Check),
         // The same details fail again; others may not.
@@ -549,7 +570,10 @@ fn computer(id: String, card: Signal<Option<Card>>, asked: Signal<String>) -> im
     // Its screen is what is open beside the list.
     let screen = {
         let id = id.clone();
-        computed(move || sided() && matches!(store::routes().last(), Some((_, Route::Desk { computer })) if *computer == id))
+        computed(move || {
+            let open = store::routes().pop();
+            sided() && matches!(open, Some((_, Route::Desk { computer } | Route::Look { computer })) if computer == id)
+        })
     };
     // While searching, a computer without a match is not in the way.
     let away = computed(move || !asked.with(|a| a.trim().is_empty()) && shown.with(Vec::is_empty));
@@ -611,23 +635,23 @@ fn about(live: &Live) -> String {
         return line;
     }
     if live.state.phase == Phase::Online {
-        return "正在读取会话".into();
+        return t!("home.reading");
     }
     let of = &live.computer;
     match prefs::with(|p| p.met.get(&of.id).copied()) {
-        Some(then) => format!("上次连接：{}", ago(prefs::clock().saturating_sub(then))),
-        None if store::is_here(&of.id) => "本机的终端和对话".into(),
-        None if of.peer.is_some() => "已配对".into(),
+        Some(then) => t!("common.last_connected", ago = ago(prefs::clock().saturating_sub(then))),
+        None if store::is_here(&of.id) => t!("home.here"),
+        None if of.peer.is_some() => t!("home.paired"),
         None => format!("{}@{}", of.user, of.address),
     }
 }
 
-fn ago(seconds: u64) -> String {
+pub fn ago(seconds: u64) -> String {
     match seconds / 60 {
-        0 => "刚刚".into(),
-        m @ 1..60 => format!("{m} 分钟前"),
-        m @ 60..1440 => format!("{} 小时前", m / 60),
-        m => format!("{} 天前", m / 1440),
+        0 => t!("common.just_now"),
+        m @ 1..60 => t!("common.minutes_ago", n = m),
+        m @ 60..1440 => t!("common.hours_ago", n = m / 60),
+        m => count("common.days_ago", (m / 1440) as usize),
     }
 }
 
@@ -662,10 +686,10 @@ fn alone(id: String, live: Memo<Option<Live>>, card: Signal<Option<Card>>) -> im
     when(move || act.with(Option::is_none), move || {
         on_the_way(
             move || match live.with(|l| l.as_ref().is_some_and(|l| l.state.phase == Phase::Online)) {
-                true => "正在读取会话".to_owned(),
-                false => format!("正在连接 {}", name.get()),
+                true => t!("home.reading"),
+                false => t!("common.connecting_to", name = name.get()),
             },
-            || "比平时久。看看电脑是否睡眠，或换个网络。",
+            || "common.slow",
             GROUND,
         )
     })
@@ -705,10 +729,10 @@ fn another(card: Signal<Option<Card>>) -> impl IntoElement {
         .mt(px(14.0))
         .active(|s| s.opacity(0.45))
         .role(AccessibilityRole::Button)
-        .label("添加电脑")
+        .label(|| t!("common.add_computer"))
         .on_press(move || card.set(Some(Card::New)))
         .child(icon(PLUS, 17.0, TINTED))
-        .child(text("添加电脑").text_size(px(16.0)).font_weight(FontWeight::MEDIUM).text_color(TINTED))
+        .child(text(|| t!("common.add_computer")).text_size(px(16.0)).font_weight(FontWeight::MEDIUM).text_color(TINTED))
 }
 
 /// What can be done with a computer.
@@ -719,9 +743,9 @@ fn host_items(id: &str, live: Memo<Option<Live>>) -> Memo<Vec<MenuButtonItem>> {
         let from: Vec<Source> = live.with(|l| l.as_ref().map(Live::sources).unwrap_or_default());
         let add = |s: &Source, label: String| MenuButtonItem::new(format!("new:{}", s.name()), label).icon("plus.rectangle.on.rectangle");
         let new = match from.as_slice() {
-            [] => MenuButtonItem::new("new", "新建会话").icon("plus.rectangle.on.rectangle").disabled(true),
-            [one] => add(one, "新建会话".into()),
-            many => MenuButtonItem::submenu("新建会话", many.iter().map(|s| MenuButtonItem::new(format!("new:{}", s.name()), s.name())))
+            [] => MenuButtonItem::new("new", t!("common.new_session")).icon("plus.rectangle.on.rectangle").disabled(true),
+            [one] => add(one, t!("common.new_session")),
+            many => MenuButtonItem::submenu(t!("common.new_session"), many.iter().map(|s| MenuButtonItem::new(format!("new:{}", s.name()), s.name())))
                 .icon("plus.rectangle.on.rectangle"),
         };
         vec![
@@ -729,9 +753,9 @@ fn host_items(id: &str, live: Memo<Option<Live>>) -> Memo<Vec<MenuButtonItem>> {
             MenuButtonItem::section(
                 "",
                 // Its own screen is in front of the person already.
-                (!mine).then(|| MenuButtonItem::new("desk", "远程桌面").icon("desktopcomputer")).into_iter().chain([
-                    MenuButtonItem::new("edit", "编辑电脑").icon("pencil"),
-                    MenuButtonItem::new("again", if off { "连接" } else { "重新连接" }).icon("arrow.clockwise"),
+                (!mine).then(|| MenuButtonItem::new("desk", t!("common.remote_desktop")).icon("desktopcomputer")).into_iter().chain([
+                    MenuButtonItem::new("edit", t!("common.edit_computer")).icon("pencil"),
+                    MenuButtonItem::new("again", t!(if off { "common.connect" } else { "common.reconnect" })).icon("arrow.clockwise"),
                 ]),
             ),
         ]
@@ -763,13 +787,14 @@ fn host_chosen(what: &str, id: &str, live: Memo<Option<Live>>, card: Signal<Opti
 
 fn host_menu(id: String, live: Memo<Option<Live>>, card: Signal<Option<Card>>) -> impl IntoElement {
     let items = host_items(&id, live);
-    menu_button()
+    menu(22.0)
         .items(move || items.get())
-        .accessibility_label("电脑菜单")
+        .accessibility_label(|| Some(t!("home.menu").into()))
         .on_select(move |what: &SharedString| host_chosen(what, &id, live, card))
         .child(quiet(DOTS, 19.0))
 }
 
+/// `label` is the key of its words.
 pub fn small(label: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
     view()
         .min_h(px(44.0))
@@ -778,7 +803,7 @@ pub fn small(label: &'static str, press: impl Fn() + 'static) -> impl IntoElemen
         .active(|s| s.opacity(0.45))
         .role(AccessibilityRole::Button)
         .on_press(press)
-        .child(text(label).text_color(BLUE).text_size(px(15.0)).font_weight(FontWeight::MEDIUM))
+        .child(text(move || t!(label)).text_color(BLUE).text_size(px(15.0)).font_weight(FontWeight::MEDIUM))
 }
 
 fn section(of: ReadSignal<Section>, big: bool) -> impl IntoElement {
@@ -802,8 +827,8 @@ fn section(of: ReadSignal<Section>, big: bool) -> impl IntoElement {
         }
     };
     let add = first.source.map(|source| {
-        let (computer, session) = (first.computer.clone(), first.session.clone());
-        quiet(ADD, 17.0).role(AccessibilityRole::Button).label(format!("在 {} 新建标签", first.name)).on_press(move || {
+        let (computer, session, name) = (first.computer.clone(), first.session.clone(), first.name.clone());
+        quiet(ADD, 17.0).role(AccessibilityRole::Button).label(move || t!("home.new_tab_in", name = name)).on_press(move || {
             store::new_tab(&computer, source, &session);
         })
     });
@@ -838,7 +863,7 @@ fn section(of: ReadSignal<Section>, big: bool) -> impl IntoElement {
                 .child(
                     quiet(DOWN, 15.0)
                         .role(AccessibilityRole::Button)
-                        .label(move || if shut.get() { "展开" } else { "折叠" })
+                        .label(move || t!(if shut.get() { "home.unfold" } else { "home.fold" }))
                         .on_press(fold)
                         .rotate(move || deg(if shut.get() { -90.0 } else { 0.0 }))
                         .transition_transform()
@@ -999,17 +1024,20 @@ fn line(row: ReadSignal<Row>, at: ReadSignal<usize>, big: bool) -> impl IntoElem
         .child(words.ml(px(12.0)))
         .child(dynamic(move || match state.get() {
             Some(AgentState::Working) => Some(busy().into_element()),
-            Some(AgentState::Blocked) => Some(tag("等你批准").into_element()),
-            Some(AgentState::Error) => Some(tag("出错").into_element()),
+            Some(AgentState::Blocked) => Some(tag("common.needs_approval").into_element()),
+            Some(AgentState::Error) => Some(tag("home.error").into_element()),
             _ => None,
         }))
         // Beside the list there is nowhere further to go.
         .child(when(|| !sided(), || view().ml(px(8.0)).child(icon(NEXT, 14.0, CHEVRON))));
-    let mut items = vec![MenuButtonItem::new("split", "新建分屏").icon("rectangle.split.2x1")];
-    if !alone {
-        items.push(MenuButtonItem::new("name", "重命名").icon("pencil"));
-    }
-    items.push(MenuButtonItem::new("close", if alone { "关闭分屏" } else { "关闭标签" }).icon("trash").destructive(true));
+    let items = move || {
+        let mut items = vec![MenuButtonItem::new("split", t!("common.new_split")).icon("rectangle.split.2x1")];
+        if !alone {
+            items.push(MenuButtonItem::new("name", t!("home.rename")).icon("pencil"));
+        }
+        items.push(MenuButtonItem::new("close", t!(if alone { "common.close_split" } else { "common.close_tab" })).icon("trash").destructive(true));
+        items
+    };
     let menu = context_menu()
         .items(items)
         .on_select(move |what: &SharedString| match &**what {
@@ -1053,8 +1081,8 @@ fn line(row: ReadSignal<Row>, at: ReadSignal<usize>, big: bool) -> impl IntoElem
             .items_center()
             .justify_end()
             .gap(px(16.0))
-            .child((!alone).then(|| deed(PEN, format!("重命名 {title}"), 62.0, Rc::new(rename))))
-            .child(deed(CLOSE, format!("关闭 {title}"), 6.0, Rc::new(close)))
+            .child((!alone).then(|| deed(PEN, t!("home.rename_it", name = title), 62.0, Rc::new(rename))))
+            .child(deed(CLOSE, t!("home.close_it", name = title), 6.0, Rc::new(close)))
     });
     view()
         .child(deeds)
@@ -1201,7 +1229,7 @@ fn bar_of(
                             .items_center()
                             .justify_center()
                             .role(AccessibilityRole::Button)
-                            .label("搜索")
+                            .label(|| t!("common.search"))
                             .on_press(move || find(true))
                             .child(icon(SEARCH, 21.0, INK)),
                     )
@@ -1216,9 +1244,9 @@ fn bar_of(
                         .element_ref(&field)
                         .value(move || asked.get())
                         .on_change(move |text: &str| asked.set(text.to_owned()))
-                        .placeholder("搜索")
+                        .placeholder(|| t!("common.search"))
                         .placeholder_color(quiet_ink)
-                        .label("搜索会话")
+                        .label(|| t!("home.search"))
                         .return_key_type(ReturnKeyType::Search)
                         .auto_capitalize(AutoCapitalize::None)
                         .auto_correct(false)
@@ -1237,7 +1265,7 @@ fn bar_of(
         .backdrop_blur(px(20.0))
         .glass_effect(GlassEffect::Regular.interactive())
         .role(AccessibilityRole::Button)
-        .label(move || if on() { "关闭搜索" } else { "动态" })
+        .label(move || t!(if on() { "home.search.close" } else { "home.activity" }))
         .on_press(move || if searching.get_untracked() { search(false) } else { turn() })
         .child(
             view()
@@ -1272,7 +1300,7 @@ fn bar_of(
                 .mb(move || if keyboard_height() > px(0.0) { px(10.0_f32) } else { px((safe_area().bottom.0 - 3.0).max(14.0)) })
                 .pointer_events(PointerEvents::BoxNone)
                 .child(
-                    fade(false, round(GEAR, "设置", move || setting.set(true)).absolute().top_0().left(move || px(edge()))),
+                    fade(false, round(GEAR, "common.settings", move || setting.set(true)).absolute().top_0().left(move || px(edge()))),
                 )
                 .child(
                     fade(
@@ -1353,7 +1381,7 @@ fn switcher(by_need: Signal<bool>, card: Signal<Option<Card>>, back: Rc<dyn Fn()
                     .items_center()
                     .justify_center()
                     .role(AccessibilityRole::Button)
-                    .label(move || format!("电脑 {}", name.get()))
+                    .label(move || t!("home.computer", name = name.get()))
                     .on_press(move || go(&id))
                     .child(sign)
             });
@@ -1366,7 +1394,7 @@ fn switcher(by_need: Signal<bool>, card: Signal<Option<Card>>, back: Rc<dyn Fn()
                 .enumerate()
                 .map(|(n, l)| MenuButtonItem::new(format!("to:{}", l.computer.id), l.shown_name()).checked(n == now))
                 .collect();
-            all.push(MenuButtonItem::section("", [MenuButtonItem::new("add", "添加电脑").icon("plus.circle")]));
+            all.push(MenuButtonItem::section("", [MenuButtonItem::new("add", t!("common.add_computer")).icon("plus.circle")]));
             all
         };
         let dots = move || {
@@ -1376,9 +1404,9 @@ fn switcher(by_need: Signal<bool>, card: Signal<Option<Card>>, back: Rc<dyn Fn()
         };
         let shown = computed(move || store::ids().get(at.get()).cloned().unwrap_or_default());
         Some(
-            menu_button()
+            menu(24.0)
                 .items(items)
-                .accessibility_label("切换电脑")
+                .accessibility_label(|| Some(t!("common.switch_computer").into()))
                 .on_select(move |what: &SharedString| match what.strip_prefix("to:") {
                     Some(id) => go(id),
                     None => card.set(Some(Card::New)),
@@ -1402,12 +1430,12 @@ fn filter(card: Signal<Option<Card>>, palette: palette::Palette) -> impl IntoEle
         let only = prefs::with(|p| p.only);
         let one = |id: &'static str, label: &'static str, on: bool| MenuButtonItem::new(id, label).checked(on);
         vec![
-            MenuButtonItem::new("all-commands", "命令面板").icon("command"),
-            MenuButtonItem::new("add", "添加电脑").icon("plus.circle"),
+            MenuButtonItem::new("all-commands", t!("home.commands")).icon("command"),
+            MenuButtonItem::new("add", t!("common.add_computer")).icon("plus.circle"),
             MenuButtonItem::section(
-                "只看",
+                t!("home.only"),
                 [
-                    one("all", "全部", only.is_none()),
+                    MenuButtonItem::new("all", t!("home.only.all")).checked(only.is_none()),
                     one("Rex", "Rex", only == Some(Source::Rex)),
                     one("tmux", "tmux", only == Some(Source::Tmux)),
                     one("herdr", "herdr", only == Some(Source::Herdr)),
@@ -1416,9 +1444,9 @@ fn filter(card: Signal<Option<Card>>, palette: palette::Palette) -> impl IntoEle
             .single_selection(true),
         ]
     };
-    menu_button()
+    menu(24.0)
         .items(items)
-        .accessibility_label("筛选和添加")
+        .accessibility_label(|| Some(t!("home.filter").into()))
         .on_select(move |what: &SharedString| {
             let only = match &**what {
                 "all-commands" => return palette.show(),

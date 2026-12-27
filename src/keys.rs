@@ -3,14 +3,14 @@
 use std::{rc::Rc, time::Duration};
 
 use comet_term::{Key, Mods};
-use nsh_base::{MenuButtonItem, input, menu_button};
+use nsh_base::{MenuButtonItem, input};
 use nsh_core::{
     GlassEffect, Haptic, HapticImpact, ScrollbarSetting, TouchEvent, TouchPhase,
     element::{AdaptiveColor, ElementRef, PanActivation, PanEvent, Spring, TouchClaim},
     prelude::*,
 };
 
-use crate::{pane::Open, ui::*};
+use crate::{pane::Open, ui::*, words::t};
 
 /// A modifier is on for one key, or stays until it is tapped again.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -103,11 +103,11 @@ pub fn keys(open: Signal<Option<Open>>, held: Modifiers, writing: Signal<bool>, 
     });
     let plain = |face: &'static str, label: &'static str, key: Key| {
         let press = press.clone();
-        cap(face, label).on_press(move || press(key))
+        cap(face, move || t!(label)).on_press(move || press(key))
     };
     let modifier = |at: usize, face: &'static str, label: &'static str| {
         let hold = held.0[at].0;
-        cap(face, label)
+        cap(face, move || t!(label))
             .bg(move || if hold.get() == Hold::Off { rgba(0) } else { rgba(0x0A5CFF33) })
             // Locked: a line under the key.
             .child(when(move || hold.get() == Hold::Locked, || {
@@ -135,19 +135,19 @@ pub fn keys(open: Signal<Option<Open>>, held: Modifiers, writing: Signal<bool>, 
         .child({
             let without = crate::prefs::now().without;
             ALL.iter().filter(|key| !without.contains(**key)).map(|key| match *key {
-                "esc" => plain("esc", "Esc 键", Key::Escape),
-                "⌃" => modifier(0, "⌃", "Control 键"),
-                "⌥" => modifier(1, "⌥", "Option 键"),
-                "⇧" => modifier(2, "⇧", "Shift 键"),
+                "esc" => plain("esc", "keys.esc", Key::Escape),
+                "⌃" => modifier(0, "⌃", "keys.control"),
+                "⌥" => modifier(1, "⌥", "keys.option"),
+                "⇧" => modifier(2, "⇧", "keys.shift"),
                 "^C" => cap("^C", "Ctrl+C").on_press(move || {
                     tick();
                     send(&|open| open.bytes(vec![0x03]));
                 }),
-                "⇥" => plain("⇥", "Tab 键", Key::Tab),
-                "⇞" => plain("⇞", "上一页键", Key::PageUp),
-                "⇟" => plain("⇟", "下一页键", Key::PageDown),
-                "↖" => plain("↖", "行首键", Key::Home),
-                "↘" => plain("↘", "行尾键", Key::End),
+                "⇥" => plain("⇥", "keys.tab", Key::Tab),
+                "⇞" => plain("⇞", "keys.page_up", Key::PageUp),
+                "⇟" => plain("⇟", "keys.page_down", Key::PageDown),
+                "↖" => plain("↖", "keys.line_start", Key::Home),
+                "↘" => plain("↘", "keys.line_end", Key::End),
                 c => sign_key(c),
             }).collect::<Vec<_>>()
         });
@@ -210,9 +210,9 @@ pub fn keys(open: Signal<Option<Open>>, held: Modifiers, writing: Signal<bool>, 
                         .on_blur(move || writing.set(false))
                         .multiline(true)
                         .auto_capitalize(AutoCapitalize::None)
-                        .placeholder("发消息…")
+                        .placeholder(|| t!("keys.message"))
                         .placeholder_color(quiet_ink)
-                        .label("写消息")
+                        .label(|| t!("keys.write"))
                         .flex_1()
                         .mt(px(3.0))
                         .mb(px(40.0))
@@ -232,7 +232,7 @@ pub fn keys(open: Signal<Option<Open>>, held: Modifiers, writing: Signal<bool>, 
                         .bg(BLUE)
                         .opacity(move || if empty() { 0.35_f32 } else { 1.0 })
                         .role(AccessibilityRole::Button)
-                        .label("发送这条消息")
+                        .label(|| t!("keys.send"))
                         .hit_slop(EdgeInsets::all(px(5.0)))
                         .on_press(go)
                         .child(image(SEND).size(px(18.0)).tint_color(WHITE)),
@@ -267,23 +267,23 @@ pub fn keys(open: Signal<Option<Open>>, held: Modifiers, writing: Signal<bool>, 
             .justify_center()
             .active(|s| s.opacity(0.45))
             .role(AccessibilityRole::Button)
-            .label(label)
+            .label(move || t!(label))
             .child(icon(src, 21.0, INK))
     };
     let (toggled, hide) = (to.clone(), deeds.hide.clone());
-    let menu = menu_button()
-        .items(vec![
-            MenuButtonItem::new("paste", "粘贴").icon("doc.on.clipboard"),
-            MenuButtonItem::new("clear", "清屏").icon("eraser"),
+    let menu = menu(21.0)
+        .items(|| vec![
+            MenuButtonItem::new("paste", t!("common.paste")).icon("doc.on.clipboard"),
+            MenuButtonItem::new("clear", t!("keys.clear")).icon("eraser"),
             MenuButtonItem::section(
                 "",
                 [
-                    MenuButtonItem::new("overview", "标签总览").icon("square.grid.2x2"),
-                    MenuButtonItem::new("split", "新建分屏").icon("rectangle.split.2x1"),
+                    MenuButtonItem::new("overview", t!("common.overview")).icon("square.grid.2x2"),
+                    MenuButtonItem::new("split", t!("common.new_split")).icon("rectangle.split.2x1"),
                 ],
             ),
         ])
-        .accessibility_label("命令")
+        .accessibility_label(|| Some(t!("keys.commands").into()))
         .on_select(move |what: &SharedString| match &**what {
             "paste" => send(&|open| paste(open)),
             // What programs take for "draw the screen anew".
@@ -291,11 +291,11 @@ pub fn keys(open: Signal<Option<Open>>, held: Modifiers, writing: Signal<bool>, 
             "overview" => (deeds.overview)(),
             _ => (deeds.split)(),
         })
-        .child(tool(COMMAND, "命令"));
+        .child(tool(COMMAND, "keys.commands"));
     let line = view()
         .flex_row()
         .gap(px(GAP))
-        .child(group().child(menu).child(tool(COMPOSE, "写消息").on_press(move || {
+        .child(group().child(menu).child(tool(COMPOSE, "keys.write").on_press(move || {
             tick();
             toggled(!writing.get_untracked(), 0.0);
         })))
@@ -308,7 +308,7 @@ pub fn keys(open: Signal<Option<Open>>, held: Modifiers, writing: Signal<bool>, 
                     .child(row),
             )),
         )
-        .child(group().child(stick(press, INK)).child(tool(KEYBOARD, "收起键盘").on_press(move || {
+        .child(group().child(stick(press, INK)).child(tool(KEYBOARD, "keys.hide").on_press(move || {
             tick();
             hide();
         })));
@@ -333,7 +333,7 @@ pub fn tick() {
     }
 }
 
-fn cap(face: &'static str, label: &'static str) -> View {
+fn cap(face: &'static str, label: impl IntoReactive<SharedString>) -> View {
     view()
         .w(|| px(wide()))
         .h(px(36.0))
@@ -437,7 +437,7 @@ pub fn stick(press: Rc<impl Fn(Key) + 'static>, ink: AdaptiveColor) -> impl Into
         .items_center()
         .justify_center()
         .accessible(true)
-        .label("方向键，按住往一边拖")
+        .label(|| t!("keys.arrows"))
         .claim_touches(TouchClaim::on_start())
         .on_touch(touch)
         .child(

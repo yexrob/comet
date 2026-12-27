@@ -9,7 +9,7 @@ use comet_core::{
     chat::Pic,
     serve, show,
 };
-use nsh_base::{MenuButtonItem, SheetEvent, input, menu_button, sheet, text_view};
+use nsh_base::{MenuButtonItem, SheetEvent, input, sheet, text_view};
 use nsh_core::{
     AccessibilityActionDef, GlassEffect,
     element::{AdaptiveColor, ElementRef, PanActivation, PanEvent, SignalEquals, WebNavigation, signal_with},
@@ -22,6 +22,7 @@ use crate::{
     settings::{group, row, square},
     store::{self, How, Shown, network},
     ui::*,
+    words::t,
 };
 
 const LARGEST: u64 = 24 << 20;
@@ -47,8 +48,8 @@ pub fn names(artifact: &Artifact) -> (String, String) {
             let folder = path.rsplit('/').nth(1).unwrap_or_default().to_owned();
             (name, folder)
         }
-        (None, Place::Port { .. }) => (name, "电脑上的网页".into()),
-        (None, Place::Url(_)) => (name, "网址".into()),
+        (None, Place::Port { .. }) => (name, t!("artifact.page")),
+        (None, Place::Url(_)) => (name, t!("artifact.address")),
     }
 }
 
@@ -144,7 +145,7 @@ impl Sight {
     pub fn pick(&self, on: bool) {
         self.picking.set(on);
         if on {
-            store::notice("点一下要改的地方");
+            store::notice(t!("artifact.pick"));
         } else {
             self.noted.set(None);
             self.draft.set(String::new());
@@ -177,14 +178,14 @@ impl Sight {
     fn send(&self) {
         let line = self.draft.get_untracked().trim().to_owned();
         let (Some(what), Some(from), false) = (self.noted.get_untracked(), &self.from, line.is_empty()) else { return };
-        from.say(&format!("{}的“{what}”：{line}", untracked(|| names(&self.artifact).0)));
+        from.say(&t!("artifact.say", name = untracked(|| names(&self.artifact).0), what = what, line = line));
         self.pick(false);
         // Its answer is on the page below.
         if self.how() == How::Pop {
             store::close_window(&self.id);
         }
         let pane = from.at.pane.clone();
-        store::offer(format!("已发给 {}", pane::agent_of(from)), "查看", move || store::wish(&pane));
+        store::offer(t!("artifact.sent", who = pane::agent_of(from)), "common.view", move || store::wish(&pane));
     }
 
     /// Shows it another way. The page is a new one there, and knows nothing
@@ -213,16 +214,16 @@ impl Sight {
 
     /// Its part of the menu.
     pub fn items(&self) -> Vec<MenuButtonItem> {
-        let mut items = vec![MenuButtonItem::new("reload", "刷新").icon("arrow.clockwise")];
+        let mut items = vec![MenuButtonItem::new("reload", t!("artifact.reload")).icon("arrow.clockwise")];
         if self.is_web() {
-            items.push(MenuButtonItem::new("wide", "电脑宽度").icon("desktopcomputer").checked(self.web.wide.get()));
+            items.push(MenuButtonItem::new("wide", t!("artifact.wide")).icon("desktopcomputer").checked(self.web.wide.get()));
         }
         items.push(match &self.artifact.place {
-            Place::Url(_) => MenuButtonItem::new("browser", "在 Safari 中打开").icon("safari"),
-            _ => MenuButtonItem::new("copy", "复制路径").icon("doc.on.doc"),
+            Place::Url(_) => MenuButtonItem::new("browser", t!("artifact.safari")).icon("safari"),
+            _ => MenuButtonItem::new("copy", t!("artifact.path")).icon("doc.on.doc"),
         });
         if self.picture().is_some() {
-            items.push(MenuButtonItem::new("picture", "复制图片").icon("photo.on.rectangle"));
+            items.push(MenuButtonItem::new("picture", t!("common.copy_image")).icon("photo.on.rectangle"));
         }
         let others: Vec<_> = self
             .others()
@@ -232,14 +233,14 @@ impl Sight {
             .collect();
         let how = store::window_of(&self.id).map_or(How::Page, |w| w.how);
         let ways = [
-            (How::Pop, "as pop", "弹出显示", "rectangle.portrait.on.rectangle.portrait"),
-            (How::Half, "as half", "上下分屏", "rectangle.split.1x2"),
-            (How::Page, "as page", "独立窗口", "macwindow"),
+            (How::Pop, "as pop", "artifact.pop", "rectangle.portrait.on.rectangle.portrait"),
+            (How::Half, "as half", "common.split_view", "rectangle.split.1x2"),
+            (How::Page, "as page", "common.own_window", "macwindow"),
         ];
-        let ways = ways.into_iter().filter(|(way, ..)| *way != how).map(|(_, id, name, icon)| MenuButtonItem::new(id, name).icon(icon));
+        let ways = ways.into_iter().filter(|(way, ..)| *way != how).map(|(_, id, name, icon)| MenuButtonItem::new(id, t!(name)).icon(icon));
         items.push(MenuButtonItem::section("", ways));
         if !others.is_empty() {
-            items.push(MenuButtonItem::submenu("这个会话的产物", others).icon("tray.full"));
+            items.push(MenuButtonItem::submenu(t!("artifact.others"), others).icon("tray.full"));
         }
         items
     }
@@ -267,7 +268,7 @@ impl Sight {
                     Place::File(path) | Place::Url(path) => path.clone(),
                     Place::Port { port, path } => format!("http://localhost:{port}{path}"),
                 }));
-                store::notice("已复制");
+                store::notice(t!("artifact.copied"));
             }
             other => {
                 let Some(at) = other.strip_prefix("made ").and_then(|n| n.parse::<usize>().ok()) else { return false };
@@ -339,9 +340,9 @@ fn title_of(sight: &Sight) -> impl IntoElement + use<> {
 
 fn dots(sight: &Sight) -> impl IntoElement + use<> {
     let (items, chosen) = (sight.clone(), sight.clone());
-    menu_button()
+    menu(21.0)
         .items(move || items.items())
-        .accessibility_label("产物菜单")
+        .accessibility_label(|| Some(t!("artifact.menu").into()))
         .on_select(move |what: &SharedString| {
             chosen.chosen(what);
         })
@@ -355,7 +356,7 @@ fn shut(sight: &Sight) -> impl IntoElement + use<> {
         .items_center()
         .justify_center()
         .role(AccessibilityRole::Button)
-        .label("关闭产物")
+        .label(|| t!("common.close_artifact"))
         .active(|s| s.opacity(0.5))
         .on_press(move || store::close_window(&id))
         .child(icon(CLOSE, 19.0, INK))
@@ -371,7 +372,7 @@ fn pen(sight: &Sight) -> impl IntoElement + use<> {
             .items_center()
             .justify_center()
             .role(AccessibilityRole::Button)
-            .label("批注")
+            .label(|| t!("common.annotate"))
             .bg(move || if on.get() { BLUE } else { clear() })
             .on_press(move || {
                 buzz();
@@ -420,14 +421,14 @@ fn over(sight: Sight, drag: AnimatedValue) -> impl IntoElement {
             .h(px(46.0))
             .px(px(18.0))
             .role(AccessibilityRole::Button)
-            .label(name)
+            .label(move || t!(name))
             .active(|s| s.opacity(0.5))
             .on_press(move || {
                 buzz();
                 sight.turn(how);
             })
             .child(icon(src, 18.0, INK))
-            .child(text(name).text_size(px(15.0)).font_weight(FontWeight::MEDIUM))
+            .child(text(move || t!(name)).text_size(px(15.0)).font_weight(FontWeight::MEDIUM))
     };
     let noted = sight.noted;
     let ways = move || view()
@@ -438,9 +439,9 @@ fn over(sight: Sight, drag: AnimatedValue) -> impl IntoElement {
         .backdrop_blur(px(20.0))
         .glass_effect(GlassEffect::Regular)
         .bg(AdaptiveColor::new(rgba(0xFAFBFDB8), rgba(0x1C1F26B8)))
-        .child(stays(HALVES, "上下分屏", How::Half))
+        .child(stays(HALVES, "common.split_view", How::Half))
         .child(view().w(px(1.0)).h(px(20.0)).bg(SHEET_LINE))
-        .child(stays(WINDOW, "独立窗口", How::Page));
+        .child(stays(WINDOW, "common.own_window", How::Page));
     stage()
         .overflow_hidden()
         .bg(PAGE)
@@ -584,7 +585,7 @@ pub fn half(sight: Sight, moved: impl Fn(f32) + 'static) -> impl IntoElement {
                 .hit_slop(EdgeInsets { top: px(0.0), bottom: px(10.0), left: px(0.0), right: px(0.0) })
                 .bg(GROUND)
                 .bind_translate_y(&drag)
-                .label("拖动分屏")
+                .label(|| t!("artifact.divider"))
                 .role(AccessibilityRole::Adjustable)
                 .accessibility_actions(["increment", "decrement"].map(|name| AccessibilityActionDef { name: name.into(), label: None }).to_vec())
                 .on_accessibility_action(move |what: &str| told(if what == "increment" { 80.0 } else { -80.0 }))
@@ -630,9 +631,9 @@ fn note_line(noted: Signal<Option<String>>, draft: Signal<String>, field: Elemen
                 .multiline(true)
                 .submit_behavior(SubmitBehavior::Submit)
                 .return_key_type(ReturnKeyType::Send)
-                .placeholder(format!("“{what}”想怎么改？"))
+                .placeholder(move || t!("artifact.note", what = what))
                 .placeholder_color(quiet_ink)
-                .label("批注")
+                .label(|| t!("common.annotate"))
                 .flex_1()
                 // A line of Chinese is higher than the system's font says, and
                 // would sit low: its box is made as high, from the top.
@@ -654,7 +655,7 @@ fn note_line(noted: Signal<Option<String>>, draft: Signal<String>, field: Elemen
                 .justify_center()
                 .bg(move || if empty() { FIELD } else { BLUE })
                 .role(AccessibilityRole::Button)
-                .label("发送")
+                .label(|| t!("common.send"))
                 .on_press(move || pressed())
                 .child(image(SEND).size(px(18.0)).tint_color(move || if empty() { INK2 } else { WHITE })),
         )
@@ -662,32 +663,33 @@ fn note_line(noted: Signal<Option<String>>, draft: Signal<String>, field: Elemen
 
 async fn load(computer: &str, artifact: &Artifact, most: u64) -> Shown {
     let Some(host) = store::host(computer) else {
-        return Shown::Failed("电脑没有连接".into());
+        return Shown::Failed("common.computer_away".into());
     };
     match artifact.place.clone() {
         Place::Url(url) => Shown::Address(url, None),
-        Place::Port { port, path } => match network(async move { host.forward(port).await }).await {
+        Place::Port { port, path } => match {
+            let refused = t!("artifact.refused");
+            network(async move { host.forward(port, refused).await }).await
+        } {
             Some(Ok(forward)) => {
                 let address = format!("http://localhost:{}{path}", forward.port);
                 Shown::Address(address, Some(Arc::new(forward)))
             }
-            _ => Shown::Failed("无法转发这个端口".into()),
+            _ => Shown::Failed("artifact.port".into()),
         },
         // The web view shows it, with what lies beside it.
         Place::File(path) if serve::is_served(artifact.kind) => {
             match network(async move { host.serve(&path).await }).await {
                 Some(Ok((forward, address))) => Shown::Address(address, Some(Arc::new(forward))),
-                Some(Err(comet_core::Fault::Remote(_))) => Shown::Failed("文件不在了，或没有权限读取".into()),
-                _ => Shown::Failed("连接断开，刷新后重试".into()),
+                Some(Err(comet_core::Fault::Remote(_))) => Shown::Failed("artifact.gone".into()),
+                _ => Shown::Failed("artifact.lost".into()),
             }
         }
         Place::File(path) => match network(async move { host.read_file(&path, most).await }).await {
             Some(Ok(bytes)) => Shown::Bytes(Arc::new(bytes)),
-            Some(Err(comet_core::Fault::Remote(why))) if why.contains("large") => {
-                Shown::Failed(format!("文件超过 24 MB，先不在{}上打开", crate::ui::device()).into())
-            }
-            Some(Err(comet_core::Fault::Remote(_))) => Shown::Failed("文件不在了，或没有权限读取".into()),
-            _ => Shown::Failed("连接断开，刷新后重试".into()),
+            Some(Err(comet_core::Fault::Remote(why))) if why.contains("large") => Shown::Failed("artifact.large".into()),
+            Some(Err(comet_core::Fault::Remote(_))) => Shown::Failed("artifact.gone".into()),
+            _ => Shown::Failed("artifact.lost".into()),
         },
     }
 }
@@ -695,16 +697,16 @@ async fn load(computer: &str, artifact: &Artifact, most: u64) -> Shown {
 /// `web` is there for the page itself, not for its picture.
 fn draw(shown: Shown, artifact: &Artifact, web: Option<&Web>, failed: impl Fn(SharedString) + 'static) -> AnyElement {
     let bytes = match shown {
-        Shown::Loading => return message("正在打开…").into_element(),
+        Shown::Loading => return message("artifact.opening").into_element(),
         Shown::Failed(why) => return message(why).into_element(),
         Shown::Address(address, forward) => {
             // The port stays open as long as the page.
             cleanup(move || drop(forward));
             let (place, kind) = (artifact.place.clone(), artifact.kind);
             let trouble = match place {
-                Place::File(_) => "文件没能打开，刷新后重试",
-                Place::Port { .. } => "页面没有响应，确认它还在电脑上运行",
-                Place::Url(_) => "网页没能打开，刷新后重试",
+                Place::File(_) => "artifact.failed.file",
+                Place::Port { .. } => "artifact.failed.port",
+                Place::Url(_) => "artifact.failed.page",
             };
             let loaded = stored(false);
             let view = canvas(web_view(address))
@@ -731,9 +733,9 @@ fn draw(shown: Shown, artifact: &Artifact, web: Option<&Web>, failed: impl Fn(Sh
         Kind::Markdown => reading(words()),
         Kind::Notebook => match show::notebook(&bytes) {
             Some(text) => reading(text),
-            None => message("这个笔记本打不开").into_element(),
+            None => message("artifact.failed.notebook").into_element(),
         },
-        Kind::Table => canvas(web_view_html(show::table(&words()), None)).into_element(),
+        Kind::Table => canvas(web_view_html(show::table(&words(), &t!("artifact.rows", n = show::ROWS)), None)).into_element(),
         Kind::Code => {
             let mut body = words();
             // A picture shows no more than its first lines.
@@ -741,7 +743,7 @@ fn draw(shown: Shown, artifact: &Artifact, web: Option<&Web>, failed: impl Fn(Sh
             if body.len() > most {
                 let cut = (0..=most).rev().find(|at| body.is_char_boundary(*at)).unwrap_or(0);
                 body.truncate(cut);
-                body.push_str("\n…只显示开头");
+                body.push_str(&format!("\n{}", t!("artifact.cut")));
             }
             scroll()
                 .flex_1()
@@ -756,7 +758,7 @@ fn draw(shown: Shown, artifact: &Artifact, web: Option<&Web>, failed: impl Fn(Sh
                 )
                 .into_element()
         }
-        _ => message("这种文件还不能在 Comet 里打开").into_element(),
+        _ => message("artifact.no_kind").into_element(),
     }
 }
 
@@ -816,13 +818,14 @@ fn reading(markdown: String) -> AnyElement {
         .into_element()
 }
 
-fn message(line: impl Into<SharedString>) -> impl IntoElement {
+fn message(key: impl Into<SharedString>) -> impl IntoElement {
+    let key: SharedString = key.into();
     view()
         .flex_1()
         .items_center()
         .justify_center()
         .p(px(40.0))
-        .child(text(line.into()).text_center().text_color(INK2))
+        .child(text(move || t!(&key, device = device())).text_center().text_color(INK2))
 }
 
 /// All of a pane's, in a sheet, with a line to open anything else.
@@ -865,7 +868,7 @@ fn inside(open: Open, close: impl Fn() + Copy + 'static) -> impl IntoElement {
         let to = to.clone();
         move |line: &str| match Artifact::parse(line, "~") {
             Some(artifact) => to(artifact),
-            None => store::notice("没认出来，试试 5173 或 data/payments.csv"),
+            None => store::notice(t!("artifact.no_address")),
         }
     };
     stage()
@@ -884,9 +887,9 @@ fn inside(open: Open, close: impl Fn() + Copy + 'static) -> impl IntoElement {
                             .pt(px(80.0))
                             .px(px(30.0))
                             .gap(px(6.0))
-                            .child(text("还没有产物").text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD))
+                            .child(text(|| t!("artifact.none")).text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD))
                             .child(
-                                text("agent 写的文件和启动的网页会出现在这里")
+                                text(|| t!("artifact.none.more"))
                                     .text_center()
                                     .text_size(px(15.0))
                                     .text_color(INK2),
@@ -899,7 +902,7 @@ fn inside(open: Open, close: impl Fn() + Copy + 'static) -> impl IntoElement {
                                 some.into_iter().enumerate().map(|(at, a)| entry(a, at > 0, to.clone())).collect();
                             view()
                                 .child(
-                                    text(name)
+                                    text(move || t!(name))
                                         .ml(px(18.0))
                                         .mb(px(8.0))
                                         .text_size(px(13.0))
@@ -909,7 +912,7 @@ fn inside(open: Open, close: impl Fn() + Copy + 'static) -> impl IntoElement {
                                 .child(group(rows))
                         })
                     };
-                    view().child(part("网页", web)).child(part("文件", files)).into_element()
+                    view().child(part("artifact.pages", web)).child(part("artifact.files", files)).into_element()
                 })),
             ),
         )
@@ -935,9 +938,9 @@ fn inside(open: Open, close: impl Fn() + Copy + 'static) -> impl IntoElement {
                             .return_key_type(ReturnKeyType::Go)
                             .auto_capitalize(AutoCapitalize::None)
                             .auto_correct(false)
-                            .placeholder("网址、端口或文件路径")
+                            .placeholder(|| t!("artifact.any"))
                             .placeholder_color(quiet_ink)
-                            .label("打开网址、端口或文件路径")
+                            .label(|| t!("artifact.any.open"))
                             .flex_1()
                             .h(px(48.0))
                             .text_size(px(17.0))
@@ -959,8 +962,8 @@ fn inside(open: Open, close: impl Fn() + Copy + 'static) -> impl IntoElement {
                 .gradient_via(SHEET)
                 .gradient_via_position(Percentage(0.7))
                 .gradient_to(nsh_core::element::AdaptiveColor::new(rgba(0xE8EAEE00), rgba(0x1C1C1E00)))
-                .child(text("全部产物").text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD))
-                .child(round(CLOSE, "关闭", close).absolute().top(px(16.0)).right(px(16.0)).size(px(45.0))),
+                .child(text(|| t!("common.all_artifacts")).text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD))
+                .child(round(CLOSE, "common.close", close).absolute().top(px(16.0)).right(px(16.0)).size(px(45.0))),
         )
 }
 

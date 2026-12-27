@@ -16,7 +16,7 @@ pub mod usage;
 use std::sync::Arc;
 
 use crate::artifact::Artifact;
-pub(crate) use feed::follow;
+pub(crate) use feed::{Kept, follow};
 pub use pic::Pic;
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -196,6 +196,8 @@ pub enum Body {
     Question { questions: Vec<Question>, answers: Option<Vec<(String, String)>> },
     /// What its program answered to a command, which no model said.
     Told(String),
+    /// A command its program does not know.
+    Unknown(String),
     Compacted,
     Interrupted,
 }

@@ -78,6 +78,24 @@ pub fn stands(screen: &str) -> Option<Leave> {
     })
 }
 
+/// Claude Code makes its conversation shorter now. What is said meanwhile
+/// waits until that is done, and the keys to send it at once do nothing,
+/// though its screen still names them.
+pub fn compacts(screen: &str) -> bool {
+    screen.lines().any(|line| {
+        let said = line.trim_start().strip_prefix(['·', '✢', '✳', '✶', '✻', '✽', '*']);
+        said.is_some_and(|l| l.trim_start().starts_with("Compacting conversation…"))
+    })
+}
+
+/// Words wait for Claude Code that two keys send at once. A list of tasks
+/// may stand below them, and a narrow screen breaks the line.
+pub fn can_send_now(screen: &str) -> bool {
+    let words = screen.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut told = words.split("⎿ Queued · ").skip(1);
+    !compacts(screen) && told.any(|l| l.chars().take(60).collect::<String>().contains("to send now"))
+}
+
 /// Codex asks once more before it may do everything, in a box over its line.
 pub fn is_sure_of_all(screen: &str) -> bool {
     let Some(at) = screen.rfind("Enable full access?") else { return false };
@@ -128,6 +146,24 @@ mod tests {
         assert_eq!(names[2], (3, "More reasoning…", false));
         assert_eq!(names[1].0, 2);
         assert!(super::menu("  1. One\n  2. Two\n\n› Ask Codex to do anything\n").is_none());
+    }
+
+    #[test]
+    fn words_that_wait_can_be_sent_at_once() {
+        let screen = |hint: &str, does: &str, below: &str| {
+            format!("⏺ OK\n\n❯ and the tests\n{hint}\n\n{does}\n{below}\n────\n❯ Press up to edit queued messages\n────\n  ⏵⏵ auto mode on\n\n")
+        };
+        let hint = "  ⎿  Queued · ctrl+x ctrl+s to send now";
+        assert!(can_send_now(&screen(hint, "✶ Baking… (2s · ↓ 9 tokens)", "")));
+        let tasks = "  ◻ One more thing to do\n".repeat(20);
+        assert!(can_send_now(&screen(hint, "✶ Baking… (2s)", &tasks)));
+        assert!(can_send_now(&screen("  ⎿  Queued · ctrl+x\n     ctrl+s to send now", "✶ Baking…", "")));
+        assert!(!can_send_now(&screen("", "✶ Baking…", "")));
+        // The keys do nothing then.
+        let shorter = screen(hint, "· Compacting conversation… (4s · ↓ 14 tokens)", "");
+        assert!(compacts(&shorter) && !can_send_now(&shorter));
+        // Words about it are not it.
+        assert!(!compacts(&screen(hint, "⏺ Compacting conversation… takes long", "")));
     }
 
     #[test]

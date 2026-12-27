@@ -18,6 +18,7 @@ use nsh_core::{
 use crate::{
     store::{self, network},
     ui::*,
+    words::t,
 };
 
 const WARN: AdaptiveColor = AdaptiveColor::rgb(0xA34B00, 0xFFAB57);
@@ -89,7 +90,7 @@ fn read(of: &Account, rest: Duration, asked: bool) {
             }
         });
         if failed && asked {
-            store::notice("这次没读到用量");
+            store::notice(t!("usage.missed"));
         }
     });
 }
@@ -232,12 +233,12 @@ pub fn mark(shelf: Shelf) -> impl IntoElement {
         .justify_center()
         .role(AccessibilityRole::Button)
         .label(move || match spans.get() {
-            Some([five, week]) => {
-                let say = |name: &str, span: Option<Span>| span.map(|s| format!("，{name}已用 {}%", percent(s.used))).unwrap_or_default();
-                format!("用量{}{}", say("5 小时", five), say("7 天", week))
-            }
-            None if missing.get() => "用量，没读到".to_owned(),
-            None => "用量，正在读取".to_owned(),
+            Some([Some(five), Some(week)]) => t!("usage.mark.both", five = percent(five.used), week = percent(week.used)),
+            Some([Some(five), None]) => t!("usage.mark.five", five = percent(five.used)),
+            Some([None, Some(week)]) => t!("usage.mark.week", week = percent(week.used)),
+            Some([None, None]) => t!("usage.mark"),
+            None if missing.get() => t!("usage.mark.failed"),
+            None => t!("usage.mark.reading"),
         })
         .element_ref(&shelf.seen.get()[0])
         .active(|s| s.opacity(0.5))
@@ -308,25 +309,31 @@ fn key(outer: bool, on: AdaptiveColor) -> impl IntoElement {
 fn left(millis: u64) -> String {
     let minutes = millis.div_ceil(60_000).max(1);
     match (minutes / 1440, minutes / 60 % 24, minutes % 60) {
-        (0, 0, m) => format!("{m} 分钟"),
-        (0, h, m) => format!("{h} 小时 {m} 分钟"),
-        (d, h, _) => format!("{d} 天 {h} 小时"),
+        (0, 0, m) => t!("usage.left.m", m = m),
+        (0, h, m) => t!("usage.left.h", h = h, m = m),
+        (d, h, _) => t!("usage.left.d", d = d, h = h),
     }
 }
 
-/// `今天 16:40`, `周五 9:00`, by the clock on the wall. `east`: how far that
-/// is from Greenwich, in seconds.
-fn wall(at: u64, now: u64, east: i64) -> String {
+/// `今天 16:40`, `周五 9:00`, by the clock on the wall, which may have only
+/// `twelve` hours: `今天 下午 4:40`. `east`: how far that is from Greenwich,
+/// in seconds.
+fn wall(at: u64, now: u64, east: i64, twelve: bool) -> String {
     let local = |t: u64| t as i64 / 1000 + east;
     let (day, today) = (local(at).div_euclid(86_400), local(now).div_euclid(86_400));
     let minutes = local(at).rem_euclid(86_400) / 60;
     let name = match day - today {
-        0 => "今天",
-        1 => "明天",
+        0 => "usage.today",
+        1 => "usage.tomorrow",
         // 1970 began on a Thursday.
-        _ => ["周四", "周五", "周六", "周日", "周一", "周二", "周三"][day.rem_euclid(7) as usize],
+        _ => ["usage.day.4", "usage.day.5", "usage.day.6", "usage.day.0", "usage.day.1", "usage.day.2", "usage.day.3"][day.rem_euclid(7) as usize],
     };
-    format!("{name} {}:{:02}", minutes / 60, minutes % 60)
+    let (hour, minute) = (minutes / 60, minutes % 60);
+    let time = match twelve {
+        true => t!(if hour < 12 { "usage.am" } else { "usage.pm" }, time = format!("{}:{minute:02}", (hour + 11) % 12 + 1)),
+        false => format!("{hour}:{minute:02}"),
+    };
+    t!("usage.at", day = t!(name), time = time)
 }
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -345,15 +352,16 @@ fn row(name: &'static str, outer: bool, span: Span, clock: u64) -> impl IntoElem
     let on = tone(span.used);
     let used = percent(span.used);
     let (when, at) = match span.resets {
-        Some(at) if at <= clock => ("已重置，等新数据".to_owned(), String::new()),
-        Some(at) => (format!("{}后重置", left(at.saturating_sub(clock))), wall(at, clock, east(at))),
-        None if span.used <= 0.0 => ("还没开始计时".to_owned(), String::new()),
-        None => ("重置时间未知".to_owned(), String::new()),
+        Some(at) if at <= clock => (t!("usage.over"), String::new()),
+        Some(at) => (t!("usage.resets", time = left(at.saturating_sub(clock))), wall(at, clock, east(at), locale_settings().hour_cycle.twelve_hour())),
+        None if span.used <= 0.0 => (t!("usage.not_begun"), String::new()),
+        None => (t!("usage.unknown"), String::new()),
     };
+    let label = t!(if at.is_empty() { "usage.row" } else { "usage.row.at" }, name = t!(name), used = used, when = when, at = at);
     view()
         .gap(px(8.0))
         .accessible(true)
-        .label(format!("{name}，已用 {used}%，{when} {at}"))
+        .label(label)
         .child(
             view()
                 .flex_row()
@@ -361,14 +369,14 @@ fn row(name: &'static str, outer: bool, span: Span, clock: u64) -> impl IntoElem
                 .h(px(28.0))
                 .child(key(outer, on.unwrap_or(INK)))
                 .child(
-                    text(name)
+                    text(move || t!(name))
                         .flex_1()
                         .ml(px(7.0))
                         .text_size(px(16.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(on.unwrap_or(INK)),
                 )
-                .child(text("已用").text_size(px(15.0)).text_color(INK2).mt(px(10.0)))
+                .child(text(|| t!("usage.used")).text_size(px(15.0)).text_color(INK2).mt(px(10.0)))
                 .child(
                     text(used.to_string())
                         .ml(px(5.0))
@@ -403,8 +411,8 @@ fn words(title: &'static str, more: &'static str) -> View {
     view()
         .pt(px(8.0))
         .gap(px(3.0))
-        .child(text(title).text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD))
-        .child(text(more).text_size(px(15.0)).line_height(px(21.0)).text_color(INK2))
+        .child(text(move || t!(title)).text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD))
+        .child(text(move || t!(more)).text_size(px(15.0)).line_height(px(21.0)).text_color(INK2))
 }
 
 /// The card, over everything of its tab. It grows out of the mark.
@@ -446,14 +454,14 @@ pub fn card(shelf: Shelf) -> impl IntoElement {
             .flex_row()
             .items_center()
             .h(px(32.0))
-            .child(text(move || format!("{} 用量", name())).text_size(px(17.0)).font_weight(FontWeight::SEMIBOLD))
+            .child(text(move || t!("usage.title", name = name())).text_size(px(17.0)).font_weight(FontWeight::SEMIBOLD))
             // Codex says it only as it works.
             .child(
                 text(move || {
                     let seen = found.with(|r| Some((r.as_ref()?.usage.as_ref()?.as_ref()?.seen, r.as_ref()?.failed > 0)));
                     match seen.map(|(s, failed)| (clock.get().saturating_sub(s) / 60_000, failed)) {
-                        Some((_, true)) => "更新失败".to_owned(),
-                        Some((m @ 10.., _)) => format!("{}前更新", left(m * 60_000)),
+                        Some((_, true)) => t!("usage.old"),
+                        Some((m @ 10.., _)) => t!("usage.ago", ago = crate::home::ago(m * 60)),
                         _ => String::new(),
                     }
                 })
@@ -470,7 +478,7 @@ pub fn card(shelf: Shelf) -> impl IntoElement {
                     .items_center()
                     .justify_center()
                     .role(AccessibilityRole::Button)
-                    .label("刷新用量")
+                    .label(|| t!("usage.refresh"))
                     .active(|s| s.opacity(0.5))
                     .on_press(again)
                     .child(view().bind_rotate(&turn).child(icon(RELOAD, 18.0, INK2))),
@@ -480,17 +488,17 @@ pub fn card(shelf: Shelf) -> impl IntoElement {
             let now = found.get();
             match now.as_ref().map(|r| (&r.usage, r.failed > 0)) {
                 Some((Some(Some(usage)), _)) => {
-                    let rows = [("5 小时", true, usage.five), ("7 天", false, usage.week)];
+                    let rows = [("usage.five", true, usage.five), ("usage.week", false, usage.week)];
                     view().gap(px(20.0)).pt(px(12.0)).children(
                         rows.into_iter().filter_map(|(name, outer, span)| Some(row(name, outer, fresh(span?, clock), clock).into_element())),
                     )
                 }
                 Some((Some(None), _)) => match shelf.of.with(|of| of.as_ref().map(|of| of.1)) {
-                    Some(Plan::Codex) => words("没有可显示的限额", "可能 Codex 没有登录 ChatGPT 账号，或者用的是自定义接口。"),
-                    _ => words("没有可显示的限额", "可能是用 API 密钥登录的，或者 Claude Code 版本太旧。"),
+                    Some(Plan::Codex) => words("usage.none", "usage.none.codex"),
+                    _ => words("usage.none", "usage.none.claude"),
                 },
                 Some((None, true)) if !busy.get() => {
-                    words("没读到用量", "不影响对话。可能是电脑上没找到 claude 程序，或它读不到登录信息。").child(
+                    words("usage.failed", "usage.failed.why").child(
                         view()
                             .mt(px(14.0))
                             .h(px(44.0))
@@ -499,13 +507,13 @@ pub fn card(shelf: Shelf) -> impl IntoElement {
                             .justify_center()
                             .bg(track())
                             .role(AccessibilityRole::Button)
-                            .label("重试")
+                            .label(|| t!("common.try_again"))
                             .active(|s| s.opacity(0.5))
                             .on_press(again)
-                            .child(text("重试").text_size(px(16.0)).font_weight(FontWeight::MEDIUM)),
+                            .child(text(|| t!("common.try_again")).text_size(px(16.0)).font_weight(FontWeight::MEDIUM)),
                     )
                 }
-                _ => words("正在读取…", "第一次要等几秒。"),
+                _ => words("usage.reading", "usage.reading.first"),
             }
         });
         view()
@@ -518,7 +526,7 @@ pub fn card(shelf: Shelf) -> impl IntoElement {
                     .bg(rgba(0x0000001A))
                     .bind_opacity(&far.interpolate(&[0.0, 1.0], &[0.0, 1.0]))
                     .role(AccessibilityRole::Button)
-                    .label("收起用量")
+                    .label(|| t!("usage.close"))
                     .on_press(move || shelf.close()),
             )
             .child(
@@ -555,6 +563,7 @@ pub fn card(shelf: Shelf) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::tests::speaking;
 
     #[test]
     fn times_read_as_a_person_says_them() {
@@ -563,9 +572,17 @@ mod tests {
         assert_eq!(left((42 * 60 + 34) * 60_000), "1 天 18 小时");
         // 2026-12-23 06:26 in Greenwich, a Wednesday; eight hours east.
         let now = 1_798_007_160_000;
-        assert_eq!(wall(now + 134 * 60_000, now, 28_800), "今天 16:40");
-        assert_eq!(wall(now + 24 * 3_600_000, now, 28_800), "明天 14:26");
-        assert_eq!(wall(now + 2 * 86_400_000, now, 28_800), "周五 14:26");
+        assert_eq!(wall(now + 134 * 60_000, now, 28_800, false), "今天 16:40");
+        assert_eq!(wall(now + 24 * 3_600_000, now, 28_800, false), "明天 14:26");
+        assert_eq!(wall(now + 2 * 86_400_000, now, 28_800, false), "周五 14:26");
+        assert_eq!(wall(now + 134 * 60_000, now, 28_800, true), "今天 下午 4:40");
+        speaking("en", || {
+            assert_eq!(left(134 * 60_000), "2h 14m");
+            assert_eq!(wall(now + 2 * 86_400_000, now, 28_800, false), "Fri 14:26");
+            // Noon and midnight are twelve, not nought.
+            let hour = |h: u64| wall(now + (h * 60 - 26) * 60_000, now, 28_800, true);
+            assert_eq!([hour(8), hour(10), hour(11), hour(22)], ["Today 10:00 PM", "Tomorrow 12:00 AM", "Tomorrow 1:00 AM", "Tomorrow 12:00 PM"]);
+        });
     }
 
     #[test]

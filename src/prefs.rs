@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use comet_core::{PaneRef, Source};
-use nsh_core::{element::Appearance, prelude::*};
+use nsh_core::{element::Appearance, platform::Locale, prelude::*};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -12,6 +12,15 @@ pub enum Look {
     Auto,
     Light,
     Dark,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Language {
+    /// The device's.
+    #[default]
+    Auto,
+    Chinese,
+    English,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -28,6 +37,7 @@ pub enum Cursor {
 #[serde(default)]
 pub struct Prefs {
     pub look: Look,
+    pub language: Language,
     /// The terminal's colors.
     pub theme: Look,
     /// The row of keys over the keyboard.
@@ -57,6 +67,8 @@ pub struct Prefs {
     pub cover: bool,
     /// Opens where it was left.
     pub resume: bool,
+    /// On the tailnet by itself.
+    pub tailnet: bool,
     /// The tab that was open last: its computer, and the pane.
     pub last: Option<(String, PaneRef)>,
     /// The terminal's text, in points.
@@ -85,7 +97,7 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { look: Look::Auto, theme: Look::Auto, keys: true, without: BTreeSet::new(), wait: 30, steps: 19, slides: 12, keeps: false, asks: true, done: true, wary: true, opens: Default::default(), locked: false, haptic: true, glide: true, cover: true, resume: true, last: None, font: 12.0, menlo: false, spacing: 0, contrast: true, cursor: Cursor::Program, blinks: false, shut: BTreeSet::new(), seen: BTreeMap::new(), met: BTreeMap::new(), page: None, alone: false, only: None }
+        Self { look: Look::Auto, language: Language::Auto, theme: Look::Auto, keys: true, without: BTreeSet::new(), wait: 30, steps: 19, slides: 12, keeps: false, asks: true, done: true, wary: true, opens: Default::default(), locked: false, haptic: true, glide: true, cover: true, resume: true, tailnet: false, last: None, font: 12.0, menlo: false, spacing: 0, contrast: true, cursor: Cursor::Program, blinks: false, shut: BTreeSet::new(), seen: BTreeMap::new(), met: BTreeMap::new(), page: None, alone: false, only: None }
     }
 }
 
@@ -157,6 +169,21 @@ pub fn follow() {
         let look = with(|p| if terminal && p.theme != Look::Auto { p.theme } else { p.look });
         if worn.with(|w| std::mem::replace(w, look)) != look {
             dress(look);
+        }
+    });
+}
+
+/// Speaks the language chosen, in all windows.
+pub fn speak() {
+    let spoken = stored(Language::Auto);
+    effect(move || {
+        let language = with(|p| p.language);
+        if spoken.with(|s| std::mem::replace(s, language)) != language {
+            set_locale(match language {
+                Language::Auto => None,
+                Language::Chinese => Locale::parse("zh-Hans"),
+                Language::English => Locale::parse("en"),
+            });
         }
     });
 }

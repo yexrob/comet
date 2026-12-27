@@ -144,7 +144,7 @@ impl feed::Reader for Reader {
             Some("system") => {
                 // Else the words would seem to have gone nowhere.
                 if let Some(name) = line["content"].as_str().and_then(|t| t.strip_prefix("Unknown command: ")) {
-                    self.page.push(Body::Told(format!("没有 {name} 这个命令")));
+                    self.page.push(Body::Unknown(name.to_owned()));
                 }
             }
             Some("assistant") => self.assistant(&line, at),
@@ -633,10 +633,11 @@ mod tests {
             .map(|i| match &i.body {
                 Body::User { text, .. } => format!("> {text}"),
                 Body::Say(text) | Body::Told(text) => text.clone(),
+                Body::Unknown(name) => format!("? {name}"),
                 _ => panic!(),
             })
             .collect();
-        assert_eq!(said, ["> /hi Bob", "Hi.", "> /rename neu", "Session renamed to: neu", "> /status", "没有 /nix 这个命令"]);
+        assert_eq!(said, ["> /hi Bob", "Hi.", "> /rename neu", "Session renamed to: neu", "> /status", "? /nix"]);
         assert_eq!(talk.how.effort.as_deref(), Some("high"));
     }
 

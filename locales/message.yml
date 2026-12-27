@@ -1,0 +1,9 @@
+_version: 2
+
+# What can be done with a message of a conversation.
+message.again: { en: Edit again, zh: 再次编辑 }
+message.quote: { en: Quote in reply, zh: 引用回复 }
+message.quote_part: { en: Quote selection, zh: 引用选中的文字 }
+message.select: { en: Select text, zh: 选择文字 }
+message.copy_code: { en: Copy code, zh: 复制代码 }
+message.no_pictures: { en: The files that went with it were not added again, zh: 原来的图片和文件没有带上，需要的话重新添加 }

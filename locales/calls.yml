@@ -1,0 +1,80 @@
+_version: 2
+
+# The list that unfolds over the line one types in: the commands of an
+# agent after a “/”, the files of its folder after an “@”.
+
+calls.common: { en: Common, zh: 常用 }
+calls.own: { en: Your commands and skills, zh: 我的命令和技能 }
+calls.own.reading: { en: Loading your commands and skills…, zh: 正在读取你的命令和技能… }
+calls.own.failed: { en: Couldn’t load your commands and skills, zh: 没读到你的命令和技能 }
+calls.recent: { en: This conversation, zh: 这次对话 }
+calls.project: { en: Project, zh: 项目 }
+calls.files.reading: { en: Loading files…, zh: 正在读取文件… }
+calls.files.failed: { en: Couldn’t load the files. Try again in a moment., zh: 没读到文件，稍后再试 }
+
+# A row read aloud: “/status, Show version, account, connection, opens in the terminal”.
+calls.row: { en: "%{name}, %{about}", zh: "%{name}，%{about}" }
+calls.row.away: { en: "%{name}, %{about}, opens in the terminal", zh: "%{name}，%{about}，在终端里打开" }
+calls.path: { en: "Mention %{path}", zh: "提到 %{path}" }
+
+# The words a command takes, once it is there: “You can add: [branch]”.
+calls.takes: { en: "You can add: %{words}", zh: "后面可以写：%{words}" }
+calls.busy: { en: You can use this command once Codex stops, zh: Codex 停下来后才能用这个命令 }
+calls.in_terminal: { en: Opened in the terminal. The button at the top right takes you back., zh: 在终端里打开了，看完点右上角回到对话 }
+
+# What the commands do, each under its name. One short line, about 30
+# letters: the name stands before it.
+calls.compact: { en: Compact to free up context, zh: 压缩对话，腾出上下文 }
+calls.context: { en: Show what’s using the context, zh: 看上下文用在哪里 }
+calls.clear: { en: Clear and start over, zh: 清空对话，从头开始 }
+calls.effort: { en: Set the thinking level, zh: 调思考等级 }
+calls.resume: { en: Return to a past conversation, zh: 回到以前的对话 }
+calls.rewind: { en: Restore earlier code or messages, zh: 退回之前的代码或对话 }
+calls.btw: { en: Ask something without interrupting, zh: 顺便问一句，不打断它 }
+calls.plan: { en: "Make a plan first, then start", zh: 先做计划再动手 }
+calls.init: { en: Create CLAUDE.md, zh: 生成 CLAUDE.md }
+calls.code_review: { en: Review the current changes, zh: 审查当前改动 }
+calls.security_review: { en: Review changes for security, zh: 检查改动的安全问题 }
+calls.simplify: { en: "Clean up changes, same behavior", zh: 清理改动，不改行为 }
+calls.verify: { en: Run it to see if the changes work, zh: 实际跑一遍，看改动是否有效 }
+calls.run: { en: Start the project to see the changes, zh: 启动项目，看改动效果 }
+calls.debug: { en: Record logs to track down a problem, zh: 记录日志，排查问题 }
+calls.diff: { en: Show uncommitted changes, zh: 看未提交的改动 }
+calls.goal: { en: Set a goal and work until it’s met, zh: 定个目标，做到为止 }
+calls.loop: { en: Repeat a task at set intervals, zh: 按间隔重复做 }
+calls.batch: { en: Split a big change among agents, zh: 大改动拆给多个 agent }
+calls.deep_research: { en: Research and check sources, zh: 深入调研，核对来源 }
+calls.recap: { en: Sum up the work in one sentence, zh: 一句话总结到现在 }
+calls.rename: { en: Rename the conversation, zh: 给对话改名 }
+calls.branch: { en: Branch the conversation from here, zh: 从这里分出一条对话 }
+calls.fork: { en: Continue a copy in the background, zh: 复制对话到后台继续 }
+calls.subtask: { en: Hand off a subtask with full context, zh: 派一个带全部上下文的子任务 }
+calls.tasks: { en: Show background tasks, zh: 看后台任务 }
+calls.fast: { en: Turn fast mode on or off, zh: 快速模式开关 }
+calls.usage: { en: Show usage, zh: 看用量 }
+calls.status: { en: "Show version, account, connection", zh: 看版本、账号和连接 }
+calls.permissions: { en: Manage permission rules, zh: 管理权限规则 }
+calls.mcp: { en: Manage MCP servers, zh: 管理 MCP 服务器 }
+calls.memory: { en: Edit CLAUDE.md and memory, zh: 编辑 CLAUDE.md 和记忆 }
+calls.skills: { en: Show available skills, zh: 看有哪些技能 }
+calls.hooks: { en: Show hook settings, zh: 看钩子设置 }
+calls.plugin: { en: Manage plugins, zh: 管理插件 }
+calls.add_dir: { en: Add another working folder, zh: 再加一个工作目录 }
+calls.config: { en: Open settings, zh: 打开设置 }
+calls.export: { en: Export the conversation, zh: 导出对话 }
+calls.doctor: { en: Check and repair the installation, zh: 检查安装并修复 }
+calls.help: { en: Show help, zh: 看帮助 }
+
+# Codex has some of its own, and does something else under the same name.
+calls.approve: { en: Allow the action just blocked, zh: 放行刚被拦下的一次操作 }
+calls.plugins: { en: Show plugins, zh: 看插件 }
+calls.memories: { en: Set up memory, zh: 设置记忆 }
+calls.experimental: { en: Turn experiments on or off, zh: 试验功能开关 }
+calls.warnings: { en: Show warnings, zh: 看警告 }
+calls.statusline: { en: Set up the status line, zh: 设置状态栏 }
+calls.theme: { en: Change colors, zh: 换配色 }
+calls.codex.init: { en: Create AGENTS.md, zh: 生成 AGENTS.md }
+calls.codex.status: { en: Show settings and usage, zh: 看设置和用量 }
+calls.codex.permissions: { en: Change permissions, zh: 换权限 }
+calls.codex.recap: { en: Sum up the work so far, zh: 总结到现在 }
+calls.codex.mcp: { en: Show MCP tools, zh: 看 MCP 工具 }

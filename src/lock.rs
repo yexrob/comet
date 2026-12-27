@@ -16,18 +16,21 @@ fn owner() -> oneshot::Receiver<bool> {
     {
         use objc2_foundation::NSString;
         use objc2_local_authentication::{LAContext, LAPolicy};
+
+        use crate::words::t;
         let tell = std::sync::Mutex::new(Some(tell));
         let done = block2::RcBlock::new(move |ok: objc2::runtime::Bool, _: *mut objc2_foundation::NSError| {
             if let Some(tell) = tell.lock().unwrap().take() {
                 let _ = tell.send(ok.as_bool());
             }
         });
+        let reason = untracked(|| t!(if cfg!(target_os = "macos") { "lock.reason.mac" } else { "common.open_comet" }));
         // SAFETY: the block may be called on any thread, and holds only what
         // may go there.
         unsafe {
             LAContext::new().evaluatePolicy_localizedReason_reply(
                 LAPolicy::DeviceOwnerAuthentication,
-                &NSString::from_str("打开 Comet"),
+                &NSString::from_str(&reason),
                 &done,
             );
         }
@@ -92,7 +95,7 @@ pub fn cover() -> impl IntoElement {
                 .gap(px(18.0))
                 .bg(GROUND)
                 .child(icon(LOCK, 34.0, INK3))
-                .child(main_button("解锁 Comet", || true, ask).px(px(34.0)))
+                .child(main_button("lock.unlock", || true, ask).px(px(34.0)))
         },
     )
 }

@@ -5,7 +5,7 @@ mod panel;
 
 use nsh_core::{
     desktop::{SizeToContent, WindowAttributes, WindowKind, WindowPosition},
-    element::desktop::{MenuItem, WindowRef, displays, open_window, quit, set_tray, tray, window},
+    element::desktop::{MenuItem, WindowRef, displays, on_app_quit, open_window, quit, set_tray, tray, window},
     prelude::*,
 };
 
@@ -13,6 +13,9 @@ const TRAY: ImageAsset = asset!("tray.svg");
 
 #[native_module("comet/mac")]
 fn native(registry: &mut Registry) {
+    // Nothing of the app has begun yet.
+    comet_host::desk::hold();
+    comet_host::widen();
     registry.register::<App>();
     registry.assets(assets!());
 }
@@ -20,6 +23,9 @@ fn native(registry: &mut Registry) {
 #[component]
 pub fn App() -> impl IntoElement {
     let here = here::Here::start();
+    nsh_app_comet::speak();
+    // Windows that got the shape of a phone do not keep it.
+    on_app_quit(|| async { comet_host::desk::restore() });
     // The client's connections stay when its window or the panel closes.
     let (root, begun) = (Owner::current(), stored(false));
     let connect = move || {
@@ -55,14 +61,14 @@ pub fn App() -> impl IntoElement {
         set_tray(
             tray()
                 .icon(TRAY)
-                .tooltip(if watched { "Comet：正在被控制" } else { "Comet" })
+                .tooltip(if watched { t!("app.watched") } else { "Comet".into() })
                 .title(watched.then(|| nsh_core::desktop::TrayTitleRun::new("●").color(rgb(0x33C058))))
                 .on_click(move |e| show(e.bounds))
-                .menu(watched.then(|| MenuItem::new("结束控制").on_select(move || here.end())).into_iter().chain([
-                    MenuItem::new("打开 Comet").on_select(move || show(None)),
-                    MenuItem::new("打开终端窗口…").on_select(connect),
+                .menu(watched.then(|| MenuItem::new(t!("common.end_control")).on_select(move || here.end())).into_iter().chain([
+                    MenuItem::new(t!("common.open_comet")).on_select(move || show(None)),
+                    MenuItem::new(t!("app.terminal")).on_select(connect),
                     MenuItem::separator(),
-                    MenuItem::new("退出 Comet").on_select(quit),
+                    MenuItem::new(t!("app.quit")).on_select(quit),
                 ])),
         );
     });

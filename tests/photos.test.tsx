@@ -25,7 +25,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     // The mark an agent leaves for one is not shown.
     expect(app.texts().join("\n")).not.toContain("[Image");
     expect(app.count("label:看图片")).toBeGreaterThan(2);
-    await app.press("label:看图片 >> nth=0");
+    // The first lies under the title.
+    await app.press("label:看图片 >> nth=1");
     await app.wait(2500);
     await shot("photo-open");
   });
@@ -119,7 +120,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await app.press("按钮改高");
     await app.waitFor("label:看图片", { timeout: 20000 });
     await app.wait(1500);
-    await app.press("label:看图片 >> nth=0");
+    // The first lies under the title.
+    await app.press("label:看图片 >> nth=1");
     await app.waitFor("label:产物菜单", { timeout: 10000 });
     await app.press("label:产物菜单");
     await app.chooseMenuItem("复制图片");

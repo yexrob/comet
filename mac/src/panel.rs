@@ -4,7 +4,14 @@
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use comet_host::keeper::Phone;
+use comet_host::{
+    desk::{
+        What,
+        errand::{Errands, Failed, Fault},
+    },
+    keeper::Phone,
+};
+use nsh_base::input;
 use nsh_core::{
     GlassEffect,
     element::{
@@ -114,7 +121,7 @@ fn head(title: &'static str, line: impl IntoReactive<SharedString>, end: Option<
             view()
                 .flex_1()
                 .gap(px(2.0))
-                .child(text(title).text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).text_color(INK))
+                .child(text(move || t!(title)).text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).text_color(INK))
                 .child(text(line).text_size(px(12.5)).line_height(px(17.0)).text_color(INK2)),
         )
         .child(end)
@@ -168,10 +175,10 @@ fn button(label: &'static str, main: bool, press: impl Fn() + 'static) -> View {
         .bg(if main { BLUE } else { soft() })
         .active(|s| s.opacity(0.7))
         .role(AccessibilityRole::Button)
-        .label(label)
+        .label(move || t!(label))
         .on_press(press)
         .child(
-            text(label)
+            text(move || t!(label))
                 .text_size(px(13.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(if main { AdaptiveColor::rgb(0xFFFFFF, 0xFFFFFF) } else { INK }),
@@ -184,7 +191,7 @@ fn switch(name: &'static str, on: impl Fn() -> bool + Copy + 'static, flip: impl
         .h(px(20.0))
         .rounded(px(10.0))
         .role(AccessibilityRole::Switch)
-        .label(name)
+        .label(move || t!(name))
         .on_press(flip)
         .bg(move || if on() { AdaptiveColor::rgb(0x33C058, 0x33C058) } else { AdaptiveColor::new(rgba(0x787C8C5C), rgba(0xFFFFFF38)) })
         .transition_colors()
@@ -208,7 +215,7 @@ fn switch(name: &'static str, on: impl Fn() -> bool + Copy + 'static, flip: impl
 
 fn broken(why: String) -> impl IntoElement {
     view()
-        .child(head("没能启动", "别的设备暂时连不上这台电脑", None))
+        .child(head("panel.broken", || t!("panel.cut_off"), None))
         .child(text(why).mt(px(12.0)).text_size(px(12.5)).line_height(px(18.0)).text_color(RED))
 }
 
@@ -216,8 +223,8 @@ fn setup(here: Here, skip: impl Fn() + 'static) -> impl IntoElement {
     let step = move |icon, name: &'static str, why: &'static str, ok: Signal<bool>, label: &'static str, ask: fn(Here)| {
         line(
             Some(icon),
-            name,
-            Some(small(why)),
+            move || t!(name),
+            Some(small(move || t!(why))),
             dynamic(move || match ok.get() {
                 true => image(CHECK).size(px(18.0)).tint_color(GREEN).into_element(),
                 false => button(label, true, move || ask(here)).into_element(),
@@ -227,14 +234,14 @@ fn setup(here: Here, skip: impl Fn() + 'static) -> impl IntoElement {
     };
     let left = move || 2 - u8::from(here.may_see.get()) - u8::from(here.may_touch.get());
     view()
-        .child(head("设置这台电脑", move || format!("还差 {} 步", left()), None))
+        .child(head("panel.setup", move || t!(if left() == 1 { "panel.steps.one" } else { "panel.steps.more" }, n = left()), None))
         .child(list([
-            step(DESKTOP, "屏幕录制", "让配对的设备看到画面", here.may_see, "允许", Here::ask_to_see),
-            step(CURSOR, "辅助功能", "让配对的设备控制鼠标和键盘", here.may_touch, "允许", Here::ask_to_touch),
+            step(DESKTOP, "panel.see", "panel.see.why", here.may_see, "common.allow", Here::ask_to_see),
+            step(CURSOR, "panel.touch", "panel.touch.why", here.may_touch, "common.allow", Here::ask_to_touch),
         ]))
         .child(abroad(here))
         .child(
-            view().mt(px(12.0)).items_center().child(button("以后再说，先用终端", false, skip)),
+            view().mt(px(12.0)).items_center().child(button("panel.later", false, skip)),
         )
 }
 
@@ -243,10 +250,10 @@ fn abroad(here: Here) -> impl IntoElement {
     list([line(
         Some(GLOBE),
         "Tailscale",
-        Some(small(move || if here.abroad.get() { "在外面也能连" } else { "没有它，只能在同一个 Wi-Fi 下连" })),
+        Some(small(move || t!(if here.abroad.get() { "panel.abroad" } else { "panel.at_home" }))),
         dynamic(move || match here.abroad.get() {
             true => image(CHECK).size(px(18.0)).tint_color(GREEN).into_element(),
-            false => button("获取", false, || browse("https://tailscale.com/download/mac")).into_element(),
+            false => button("panel.get", false, || browse("https://tailscale.com/download/mac")).into_element(),
         }),
     )
     .into_element()])
@@ -285,13 +292,13 @@ fn pair(here: Here, more: Signal<bool>, connect: impl Fn() + Copy + 'static) -> 
             .justify_center()
             .bg(soft())
             .role(AccessibilityRole::Button)
-            .label("返回")
+            .label(|| t!("common.back"))
             .on_press(move || more.set(false))
             .child(image(CLOSE).size(px(13.0)).tint_color(INK))
             .into_element()
     });
     view()
-        .child(head("配对新设备", "用手机上的 Comet 扫码", back))
+        .child(head("panel.pair", || t!("panel.pair.how"), back))
         .child(
             view().mt(px(16.0)).mb(px(12.0)).self_center().size(px(196.0)).rounded(px(24.0)).bg(white()).p(px(14.0)).child(
                 dynamic(move || {
@@ -301,17 +308,17 @@ fn pair(here: Here, more: Signal<bool>, connect: impl Fn() + Copy + 'static) -> 
                             .items_center()
                             .justify_center()
                             .gap(px(12.0))
-                            .child(text("二维码过期了").text_size(px(13.5)).text_color(rgb(0x1B1B1E)))
-                            .child(button("换一个", true, again))
+                            .child(text(|| t!("panel.code.over")).text_size(px(13.5)).text_color(rgb(0x1B1B1E)))
+                            .child(button("panel.code.new", true, again))
                             .into_element();
                     }
                     let picture = code.with(|c| c.as_ref().and_then(|(c, _)| drawn(c)));
-                    image(picture.unwrap_or_default()).label("配对二维码").size(px(168.0)).into_element()
+                    image(picture.unwrap_or_default()).label(|| t!("panel.code")).size(px(168.0)).into_element()
                 }),
             ),
         )
         .child(
-            text("5 分钟内有效，只能用一次")
+            text(|| t!("panel.code.time"))
                 .text_center()
                 .text_size(px(12.5))
                 .text_color(INK2),
@@ -319,10 +326,10 @@ fn pair(here: Here, more: Signal<bool>, connect: impl Fn() + Copy + 'static) -> 
         .child(when(move || !over.get(), move || {
             list([line(
                 Some(LAPTOP),
-                "让另一台 Mac 连接",
-                Some(small(move || if copied.get() { "已复制，到那台 Mac 的 Comet 里粘贴" } else { "不用扫码，把链接发过去" })),
+                || t!("panel.link"),
+                Some(small(move || t!(if copied.get() { "panel.link.copied" } else { "panel.link.how" }))),
                 dynamic(move || {
-                    button(if copied.get() { "再复制" } else { "复制链接" }, !copied.get(), move || {
+                    button(if copied.get() { "panel.link.again" } else { "panel.link.copy" }, !copied.get(), move || {
                         if let Some((link, left)) = code.get_untracked() {
                             here.give(&link, left.saturating_sub(made.get().elapsed()));
                             copied.set(true);
@@ -337,9 +344,9 @@ fn pair(here: Here, more: Signal<bool>, connect: impl Fn() + Copy + 'static) -> 
 
 /// The other way round: a window with the terminals of this Mac, and of others.
 fn outward(connect: impl Fn() + 'static) -> View {
-    list([line(Some(SCREENS), "打开终端窗口", None, image(NEXT).size(px(13.0)).tint_color(INK2))
+    list([line(Some(SCREENS), || t!("panel.window"), None, image(NEXT).size(px(13.0)).tint_color(INK2))
         .role(AccessibilityRole::Button)
-        .label("打开终端窗口")
+        .label(|| t!("panel.window"))
         .active(|s| s.opacity(0.5))
         .on_press(connect)
         .into_element()])
@@ -378,7 +385,7 @@ fn ready(here: Here, more: Signal<bool>, skipped: Signal<bool>, connect: impl Fn
             dynamic(move || {
                 let key = key.clone();
                 if sure.get() {
-                    return button("取消配对", true, move || here.forget(&key)).bg(RED).into_element();
+                    return button("panel.unpair.sure", true, move || here.forget(&key)).bg(RED).into_element();
                 }
                 let told = if is_here() { way(here, &key) } else { String::new() };
                 view()
@@ -395,7 +402,7 @@ fn ready(here: Here, more: Signal<bool>, skipped: Signal<bool>, connect: impl Fn
                             .items_center()
                             .justify_center()
                             .role(AccessibilityRole::Button)
-                            .label("取消配对…")
+                            .label(|| t!("panel.unpair"))
                             .opacity(move || if over.get() { 1.0_f32 } else { 0.0 })
                             .active(|s| s.opacity(0.5))
                             .on_press(move || {
@@ -411,7 +418,7 @@ fn ready(here: Here, more: Signal<bool>, skipped: Signal<bool>, connect: impl Fn
             })
         };
         let seen = phone.seen;
-        line(Some(if phone.name.contains("Phone") { PHONE } else { LAPTOP }), phone.name, Some(small(move || if is_here() { "已连接".into() } else { ago(seen) })), end)
+        line(Some(if phone.name.contains("Phone") { PHONE } else { LAPTOP }), phone.name, Some(small(move || if is_here() { t!("common.connected") } else { ago(seen) })), end)
             .on_mouse_enter(move |_: &MouseEvent| over.set(true))
             .on_mouse_leave(move |_: &MouseEvent| over.set(false))
     };
@@ -420,27 +427,27 @@ fn ready(here: Here, more: Signal<bool>, skipped: Signal<bool>, connect: impl Fn
         .child(dynamic(move || {
             let count = here.state.with(|s| s.phones.len());
             let (title, line) = match paused() {
-                true => ("已暂停", "别的设备暂时连不上这台电脑".to_owned()),
-                false => ("已准备好", format!("{count} 台设备已配对")),
+                true => ("panel.paused", t!("panel.cut_off")),
+                false => ("panel.ready", t!(if count == 1 { "panel.paired.one" } else { "panel.paired.more" }, n = count)),
             };
-            head(title, line, Some(switch("允许连接", move || !paused(), move || {
+            head(title, line, Some(switch("panel.open", move || !paused(), move || {
                 here.pause(!here.state.with_untracked(|s| s.paused));
             }).into_element()))
         }))
         .child(when(missing, move || {
             list([line(
                 Some(DESKTOP),
-                "还不能控制屏幕",
-                Some(small("要先允许屏幕录制和辅助功能")),
-                button("设置", true, move || skipped.set(false)),
+                || t!("panel.no_control"),
+                Some(small(|| t!("panel.no_control.why"))),
+                button("panel.no_control.go", true, move || skipped.set(false)),
             )
             .into_element()])
         }))
         .child(list([
             view().child(each(phones, |p: &Phone| p.key.clone(), move |phone, _| line_of(phone.get_untracked()))).into_element(),
-            line(Some(ADD), "配对新设备", None, view())
+            line(Some(ADD), || t!("panel.pair"), None, view())
                 .role(AccessibilityRole::Button)
-                .label("配对新设备")
+                .label(|| t!("panel.pair"))
                 .active(|s| s.opacity(0.5))
                 .on_press(move || more.set(true))
                 .into_element(),
@@ -448,7 +455,7 @@ fn ready(here: Here, more: Signal<bool>, skipped: Signal<bool>, connect: impl Fn
         .child(outward(connect))
         .child(when(move || !here.abroad.get(), move || abroad(here)))
         .child(list([
-            line(None, "登录时自动打开", None, switch("登录时自动打开", move || at_login.get(), move || {
+            line(None, || t!("panel.at_login"), None, switch("panel.at_login", move || at_login.get(), move || {
                 let on = !at_login.get_untracked();
                 spawn(async move {
                     if let Err(error) = set_launch_at_login(on).await {
@@ -458,11 +465,87 @@ fn ready(here: Here, more: Signal<bool>, skipped: Signal<bool>, connect: impl Fn
                 });
             }))
             .into_element(),
-            line(None, "连接时防止睡眠", None, switch("连接时防止睡眠", move || here.awake.get(), move || {
+            line(None, || t!("panel.awake"), None, switch("panel.awake", move || here.awake.get(), move || {
                 here.stay_awake(!here.awake.get_untracked());
             }))
             .into_element(),
+            errands(here).into_element(),
         ]))
+}
+
+/// What is run before windows are moved for a phone, and after: two lines to
+/// write, behind one that opens.
+fn errands(here: Here) -> impl IntoElement {
+    let open = signal(false);
+    let (before, after) = here.errands.with_untracked(|now| (signal(now.before.clone()), signal(now.after.clone())));
+    let written = move || Errands { before: before.get().trim().to_owned(), after: after.get().trim().to_owned() };
+    let is_new = computed(move || written() != here.errands.get());
+    let save = move || {
+        if is_new.get_untracked() {
+            here.runs(untracked(written));
+        }
+    };
+    let under = move || match here.failed.get() {
+        Some(failed) => why(&failed),
+        None => t!("panel.commands.why").into(),
+    };
+    let field = move |name: &'static str, like: &'static str, value: Signal<String>| {
+        view().mt(px(8.0)).gap(px(4.0)).child(small(move || t!(name))).child(
+            input()
+                .value(move || value.get())
+                .on_change(move |text: &str| value.set(text.to_owned()))
+                .on_submit(move |_: &str| save())
+                .placeholder(move || t!("panel.commands.like", line = like))
+                .placeholder_color(|| if dark() { INK2.dark } else { INK2.light })
+                .label(move || t!(name))
+                // It makes other quotes and dashes of what is typed.
+                .auto_correct(false)
+                .h(px(30.0))
+                .px(px(10.0))
+                .rounded(px(9.0))
+                .bg(soft())
+                .text_size(px(12.5))
+                .text_color(INK),
+        )
+    };
+    view()
+        .child(
+            line(
+                None,
+                || t!("panel.commands"),
+                Some(
+                    text(under)
+                        .text_size(px(12.0))
+                        .line_height(px(16.0))
+                        .text_color(move || if here.failed.with(Option::is_some) { RED } else { INK2 })
+                        .into_element(),
+                ),
+                image(NEXT).size(px(13.0)).tint_color(INK2).rotate(move || deg(if open.get() { 90.0 } else { 0.0 })),
+            )
+            .role(AccessibilityRole::Button)
+            .label(|| t!("panel.commands"))
+            .active(|s| s.opacity(0.5))
+            .on_press(move || open.update(|open| *open = !*open)),
+        )
+        .child(when(move || open.get(), move || {
+            view()
+                .pb(px(12.0))
+                .child(field("panel.commands.before", "aerospace enable off", before))
+                .child(field("panel.commands.after", "aerospace enable on", after))
+                .child(when(move || is_new.get(), move || {
+                    view().mt(px(10.0)).flex_row().justify_end().child(button("common.save", true, save))
+                }))
+        }))
+}
+
+fn why(failed: &Failed) -> SharedString {
+    let which = if failed.after { t!("panel.commands.after") } else { t!("panel.commands.before") };
+    match &failed.why {
+        Fault::Slow => t!("panel.commands.slow", which = which),
+        Fault::Ended(code, said) => t!("panel.commands.ended", which = which, code = code, said = said),
+        Fault::NoStart(why) => t!("panel.commands.ended", which = which, code = "–", said = why),
+    }
+    .into()
 }
 
 fn way(here: Here, key: &str) -> String {
@@ -473,12 +556,12 @@ fn way(here: Here, key: &str) -> String {
 fn ago(seen: u64) -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs());
     let past = match now.saturating_sub(seen) {
-        0..60 => "刚刚".into(),
-        s @ 60..3600 => format!("{} 分钟前", s / 60),
-        s @ 3600..86400 => format!("{} 小时前", s / 3600),
-        s => format!("{} 天前", s / 86400),
+        0..60 => t!("common.just_now"),
+        s @ 60..3600 => t!("common.minutes_ago", n = s / 60),
+        s @ 3600..86400 => t!("common.hours_ago", n = s / 3600),
+        s => t!(if s / 86400 == 1 { "common.days_ago.one" } else { "common.days_ago.more" }, n = s / 86400),
     };
-    format!("上次连接：{past}")
+    t!("common.last_connected", ago = past)
 }
 
 fn watched(here: Here, key: String) -> impl IntoElement {
@@ -489,7 +572,7 @@ fn watched(here: Here, key: String) -> impl IntoElement {
     };
     view()
         .child(head(
-            "正在被控制",
+            "panel.watched",
             move || {
                 let late = flow.get().late.as_millis();
                 if late == 0 { name.clone() } else { format!("{name} · {late} ms") }
@@ -497,12 +580,20 @@ fn watched(here: Here, key: String) -> impl IntoElement {
             None,
         ))
         .child(list([
-            line(None, "画面", None, told(|f| match f.size {
-                (0, _) => "正在打开".into(),
-                (w, h) => format!("{w} × {h} · {} 帧", f.fps),
+            line(None, || t!("panel.sees"), None, told(|f| match f.what {
+                What::Opening => t!("panel.sees.opening"),
+                What::Windows => t!("panel.sees.windows"),
+                What::Display => t!("panel.sees.display"),
+                What::Window(name) => name,
+                What::Phone => t!("panel.sees.phone"),
             }))
             .into_element(),
-            line(None, "流量", None, told(|f| format!("{:.1} Mbps", f.mbps))).into_element(),
+            line(None, || t!("panel.picture"), None, told(|f| match f.size {
+                (0, _) => "–".into(),
+                (w, h) => t!("panel.picture.size", w = w, h = h, fps = f.fps),
+            }))
+            .into_element(),
+            line(None, || t!("panel.rate"), None, told(|f| format!("{:.1} Mbps", f.mbps))).into_element(),
         ]))
-        .child(button("结束控制", false, move || here.end()).h(px(34.0)).rounded(px(17.0)).mt(px(13.0)))
+        .child(button("common.end_control", false, move || here.end()).h(px(34.0)).rounded(px(17.0)).mt(px(13.0)))
 }

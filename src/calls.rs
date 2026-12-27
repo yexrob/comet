@@ -21,6 +21,7 @@ use crate::{
     store::{self, network},
     ui::*,
     usage::Shelf,
+    words::t,
 };
 
 /// Where one sees what a command does.
@@ -48,74 +49,74 @@ type Known = (&'static str, &'static str, To);
 const FIRST: usize = 3;
 
 const CLAUDE: [Known; 42] = [
-    ("compact", "压缩对话，腾出上下文", TALK),
-    ("context", "看上下文用在哪里", TALK),
-    ("clear", "清空对话，从头开始", TALK),
-    ("model", "换模型", Models),
-    ("effort", "调思考等级", Levels),
-    ("resume", "回到以前的对话", Terminal),
-    ("rewind", "退回之前的代码或对话", Terminal),
-    ("btw", "顺便问一句，不打断它", Terminal),
-    ("plan", "先做计划再动手", TALK),
-    ("init", "生成 CLAUDE.md", TALK),
-    ("code-review", "审查当前改动", TALK),
-    ("security-review", "检查改动的安全问题", TALK),
-    ("simplify", "清理改动，不改行为", TALK),
-    ("verify", "实际跑一遍，看改动是否有效", TALK),
-    ("run", "启动项目，看改动效果", TALK),
-    ("debug", "记录日志，排查问题", TALK),
-    ("diff", "看未提交的改动", Look),
-    ("goal", "定个目标，做到为止", TALK),
-    ("loop", "按间隔重复做", TALK),
-    ("batch", "大改动拆给多个 agent", TALK),
-    ("deep-research", "深入调研，核对来源", TALK),
-    ("recap", "一句话总结到现在", TALK),
-    ("rename", "给对话改名", TALK),
-    ("branch", "从这里分出一条对话", TALK),
-    ("fork", "复制对话到后台继续", TALK),
-    ("subtask", "派一个带全部上下文的子任务", TALK),
-    ("tasks", "看后台任务", Look),
-    ("fast", "快速模式开关", TALK),
-    ("usage", "看用量", Look),
-    ("status", "看版本、账号和连接", Look),
-    ("permissions", "管理权限规则", Look),
-    ("mcp", "管理 MCP 服务器", Look),
-    ("memory", "编辑 CLAUDE.md 和记忆", Look),
-    ("skills", "看有哪些技能", Look),
+    ("compact", "calls.compact", TALK),
+    ("context", "calls.context", TALK),
+    ("clear", "calls.clear", TALK),
+    ("model", "common.change_model", Models),
+    ("effort", "calls.effort", Levels),
+    ("resume", "calls.resume", Terminal),
+    ("rewind", "calls.rewind", Terminal),
+    ("btw", "calls.btw", Terminal),
+    ("plan", "calls.plan", TALK),
+    ("init", "calls.init", TALK),
+    ("code-review", "calls.code_review", TALK),
+    ("security-review", "calls.security_review", TALK),
+    ("simplify", "calls.simplify", TALK),
+    ("verify", "calls.verify", TALK),
+    ("run", "calls.run", TALK),
+    ("debug", "calls.debug", TALK),
+    ("diff", "calls.diff", Look),
+    ("goal", "calls.goal", TALK),
+    ("loop", "calls.loop", TALK),
+    ("batch", "calls.batch", TALK),
+    ("deep-research", "calls.deep_research", TALK),
+    ("recap", "calls.recap", TALK),
+    ("rename", "calls.rename", TALK),
+    ("branch", "calls.branch", TALK),
+    ("fork", "calls.fork", TALK),
+    ("subtask", "calls.subtask", TALK),
+    ("tasks", "calls.tasks", Look),
+    ("fast", "calls.fast", TALK),
+    ("usage", "calls.usage", Look),
+    ("status", "calls.status", Look),
+    ("permissions", "calls.permissions", Look),
+    ("mcp", "calls.mcp", Look),
+    ("memory", "calls.memory", Look),
+    ("skills", "calls.skills", Look),
     ("agents", "", Look),
-    ("hooks", "看钩子设置", Look),
-    ("plugin", "管理插件", Look),
-    ("add-dir", "再加一个工作目录", Terminal),
-    ("config", "打开设置", Look),
-    ("export", "导出对话", Look),
-    ("doctor", "检查安装并修复", TALK),
-    ("help", "看帮助", Look),
+    ("hooks", "calls.hooks", Look),
+    ("plugin", "calls.plugin", Look),
+    ("add-dir", "calls.add_dir", Terminal),
+    ("config", "calls.config", Look),
+    ("export", "calls.export", Look),
+    ("doctor", "calls.doctor", TALK),
+    ("help", "calls.help", Look),
 ];
 
 const CODEX: [Known; 23] = [
-    ("compact", "压缩对话，腾出上下文", TALK),
-    ("review", "审查当前改动", Look),
-    ("status", "看设置和用量", Look),
-    ("model", "换模型", Models),
-    ("plan", "先做计划再动手", TALK),
-    ("diff", "看未提交的改动", Look),
-    ("init", "生成 AGENTS.md", TALK),
-    ("goal", "定个目标，做到为止", Look),
-    ("permissions", "换权限", Leaves),
-    ("approve", "放行刚被拦下的一次操作", Look),
-    ("recap", "总结到现在", Terminal),
-    ("rename", "给对话改名", Terminal),
-    ("skills", "看有哪些技能", Look),
-    ("mcp", "看 MCP 工具", Terminal),
-    ("plugins", "看插件", Look),
-    ("memories", "设置记忆", Look),
-    ("hooks", "看钩子设置", Look),
-    ("experimental", "试验功能开关", Look),
-    ("warnings", "看警告", Look),
-    ("export", "导出对话", Terminal),
-    ("config", "打开设置", Look),
-    ("statusline", "设置状态栏", Look),
-    ("theme", "换配色", Look),
+    ("compact", "calls.compact", TALK),
+    ("review", "calls.code_review", Look),
+    ("status", "calls.codex.status", Look),
+    ("model", "common.change_model", Models),
+    ("plan", "calls.plan", TALK),
+    ("diff", "calls.diff", Look),
+    ("init", "calls.codex.init", TALK),
+    ("goal", "calls.goal", Look),
+    ("permissions", "calls.codex.permissions", Leaves),
+    ("approve", "calls.approve", Look),
+    ("recap", "calls.codex.recap", Terminal),
+    ("rename", "calls.rename", Terminal),
+    ("skills", "calls.skills", Look),
+    ("mcp", "calls.codex.mcp", Terminal),
+    ("plugins", "calls.plugins", Look),
+    ("memories", "calls.memories", Look),
+    ("hooks", "calls.hooks", Look),
+    ("experimental", "calls.experimental", Look),
+    ("warnings", "calls.warnings", Look),
+    ("export", "calls.export", Terminal),
+    ("config", "calls.config", Look),
+    ("statusline", "calls.statusline", Look),
+    ("theme", "calls.theme", Look),
 ];
 
 /// These lead to another conversation, which Comet cannot follow there: they
@@ -238,7 +239,7 @@ impl Row {
 fn calls(plan: Plan, own: &[Call], typed: &str, only_skills: bool) -> Vec<Row> {
     let row = |c: &Call| Row::Call { name: c.name.clone(), about: c.about.clone(), skill: c.skill, away: false };
     let is_own = |name: &str| own.iter().any(|c| c.name == name && c.own);
-    let built = |(name, about, to): &Known| Row::Call { name: (*name).into(), about: (*about).into(), skill: false, away: matches!(to, Look | Terminal) };
+    let built = |(name, about, to): &Known| Row::Call { name: (*name).into(), about: t!(about), skill: false, away: matches!(to, Look | Terminal) };
     let built_in: Vec<Row> = match only_skills {
         true => Vec::new(),
         false => known(plan).iter().filter(|k| !LEFT_OUT.contains(&k.0) && !is_own(k.0)).map(built).collect(),
@@ -252,7 +253,7 @@ fn calls(plan: Plan, own: &[Call], typed: &str, only_skills: bool) -> Vec<Row> {
     if typed.is_empty() {
         let mut built_in = built_in.into_iter();
         let first: Vec<Row> = built_in.by_ref().take(FIRST).collect();
-        let groups = [("常用", first), ("我的命令和技能", mine), ("更多", built_in.chain(rest).collect())];
+        let groups = [("calls.common", first), ("calls.own", mine), ("common.more", built_in.chain(rest).collect())];
         let some = groups.into_iter().filter(|(_, rows)| !rows.is_empty());
         return some.flat_map(|(head, rows)| std::iter::once(Row::Head(head)).chain(rows)).collect();
     }
@@ -301,9 +302,9 @@ fn files(all: &[String], recent: &[String], typed: &str) -> Vec<Row> {
         let top: Vec<String> = folders.into_iter().chain(single).take(SHOWN).cloned().collect();
         let mut out = Vec::new();
         if !recent.is_empty() {
-            out.push(Row::Head("这次对话"));
+            out.push(Row::Head("calls.recent"));
             out.extend(rows(recent.to_vec()));
-            out.push(Row::Head("项目"));
+            out.push(Row::Head("calls.project"));
         }
         out.extend(rows(top));
         return out;
@@ -524,8 +525,8 @@ impl Offers {
                     let all = of.all.clone().unwrap_or_default();
                     let mut rows = calls(plan.get().unwrap_or(Plan::Claude), &all, &at.word, at.sign == Sign::Skill);
                     if at.word.is_empty() {
-                        rows.extend((of.busy && of.all.is_none()).then_some(Row::Note("正在读取你的命令和技能…")));
-                        rows.extend(of.failed.then_some(Row::Note("没读到你的命令和技能")));
+                        rows.extend((of.busy && of.all.is_none()).then_some(Row::Note("calls.own.reading")));
+                        rows.extend(of.failed.then_some(Row::Note("calls.own.failed")));
                     }
                     rows
                 }
@@ -539,7 +540,7 @@ impl Offers {
                     let recent = talk.with(|t| t.as_ref().and_then(|t| Some(recent(t, t.cwd.as_deref()?)))).unwrap_or_default();
                     let mut rows = files(&all, &recent, &at.word);
                     if of.all.is_none() {
-                        rows.push(Row::Note(if of.failed { "没读到文件，稍后再试" } else { "正在读取文件…" }));
+                        rows.push(Row::Note(if of.failed { "calls.files.failed" } else { "calls.files.reading" }));
                     }
                     rows
                 }
@@ -716,7 +717,7 @@ impl Offers {
         self.set(text, caret);
     }
 
-    fn set(&self, text: String, caret: usize) {
+    pub fn set(&self, text: String, caret: usize) {
         let behind = caret < text.len();
         let units = text[..caret.min(text.len())].encode_utf16().count() as u32;
         self.caret.set((text.clone(), caret.min(text.len())));
@@ -778,21 +779,21 @@ impl Offers {
         match to {
             Models | Levels | Leaves => return self.unfolds(to),
             To::Talk if plan == Plan::Codex && self.mood.get_untracked() != Mood::Idle => {
-                store::notice("Codex 停下来后才能用这个命令");
+                store::notice(t!("calls.busy"));
                 return true;
             }
             To::Talk => return false,
             Look | Terminal => {}
         }
         if self.open.input.with_untracked(Option::is_none) {
-            store::notice("还没连上，稍后再试");
+            store::notice(t!("common.not_yet"));
             return true;
         }
         self.draft.set(String::new());
         dismiss_keyboard();
         self.open.say(line);
         store::prefer_terminal(&self.open.at, true);
-        store::notice("在终端里打开了，看完点右上角回到对话");
+        store::notice(t!("calls.in_terminal"));
         true
     }
 }
@@ -805,7 +806,8 @@ pub fn panel(offers: &Offers) -> impl IntoElement + use<> {
     let room = move || (win().height.0 - keyboard_height().0 - top_edge() - 190.0).max(88.0);
     dynamic(move || {
         if !shown.get() {
-            let words = text(format!("后面可以写：{}", takes.get()?)).number_of_lines(1).text_size(px(13.5)).text_color(INK2);
+            let words = takes.get()?;
+            let words = text(move || t!("calls.takes", words = words)).number_of_lines(1).text_size(px(13.5)).text_color(INK2);
             return Some(view().h(px(36.0)).justify_end().px(px(18.0)).child(words));
         }
         let each = offers.clone();
@@ -832,20 +834,20 @@ fn one(offers: &Offers, n: usize, row: Row) -> AnyElement {
     let small = |words: &str| text(words.to_owned()).number_of_lines(1).text_size(px(14.0)).text_color(INK2);
     let (sign, name, about, label, away) = match row {
         Row::Head(words) => {
-            let words = text(words).text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(INK2);
+            let words = text(move || t!(words)).text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(INK2);
             return view().h(px(30.0)).justify_end().pb(px(4.0)).px(px(18.0)).child(words).into_element();
         }
-        Row::Note(words) => return view().h(px(44.0)).justify_center().px(px(18.0)).child(small(words)).into_element(),
+        Row::Note(words) => return view().h(px(44.0)).justify_center().px(px(18.0)).child(small(&t!(words))).into_element(),
         Row::Call { name, about, skill, away } => {
             let name = format!("{}{name}", if skill { '$' } else { '/' });
-            let label = format!("{name}，{about}{}", if away { "，在终端里打开" } else { "" });
+            let label = t!(if away { "calls.row.away" } else { "calls.row" }, name = name, about = about);
             (None, name, about, label, away)
         }
         Row::Path(path) => {
             let whole = path.trim_end_matches('/');
             let (folder, name) = whole.rsplit_once('/').unwrap_or(("", whole));
             let sign = if path.ends_with('/') { FOLDER } else { FILE };
-            (Some(sign), name.to_owned(), folder.to_owned(), format!("提到 {path}"), false)
+            (Some(sign), name.to_owned(), folder.to_owned(), t!("calls.path", path = path), false)
         }
     };
     let (this, at, is_path) = (offers.clone(), offers.at, sign.is_some());
@@ -885,6 +887,7 @@ fn one(offers: &Offers, n: usize, row: Row) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::tests::speaking;
 
     fn at(text: &str) -> Option<(Sign, String)> {
         word(text, text.len(), "", Plan::Codex).map(|t| (t.sign, t.word))
@@ -945,9 +948,9 @@ mod tests {
         let own = [call("ship", true), call("compact", false), call("dataviz", false), call("review", true)];
         let names = |rows: Vec<Row>| -> Vec<String> {
             let name = |r| match r {
-                Row::Head(h) => format!("# {h}"),
+                Row::Head(h) => format!("# {}", t!(h)),
                 Row::Call { name, .. } | Row::Path(name) => name,
-                Row::Note(n) => n.into(),
+                Row::Note(n) => t!(n),
             };
             rows.into_iter().map(name).collect()
         };
@@ -966,6 +969,7 @@ mod tests {
         assert_eq!(few, ["compact", "context", "code-review", "config"]);
         // By what it does, too.
         assert_eq!(names(calls(Plan::Claude, &own, "压缩", false)), ["compact"]);
+        assert_eq!(speaking("en", || names(calls(Plan::Claude, &own, "Free up", false))), ["compact"]);
         let paths = with_folders(vec!["README.md".into(), "src/a/b.rs".into(), "src/c.rs".into()]);
         assert_eq!(names(files(&paths, &["src/c.rs".into()], "")), ["# 这次对话", "src/c.rs", "# 项目", "src/", "README.md"]);
         assert_eq!(names(files(&paths, &[], "src/")), ["src/a/", "src/c.rs", "src/a/b.rs"]);

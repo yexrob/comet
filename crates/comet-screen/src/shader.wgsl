@@ -9,7 +9,8 @@ struct Frame {
     // what is stored.
     film: f32,
     linear: f32,
-    rest: vec2f,
+    // So much of the texture is the picture, from its upper left corner.
+    crop: vec2f,
 };
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -69,18 +70,21 @@ fn corner(i: u32, rect: vec4f) -> Corner {
 // Reads every pixel that a smaller picture leaves out, so text stays whole.
 @fragment fn paint_desk(c: Corner) -> @location(0) vec4f {
     let texel = 1.0 / vec2f(textureDimensions(picture));
-    let step = fwidth(c.uv);
+    let step = fwidth(c.uv) * frame.crop;
+    // What is beyond it does not shine in.
+    let last = frame.crop - texel * 0.5;
     let n = i32(clamp(ceil(step.x / texel.x), 1.0, 4.0));
     var sum = vec3f(0.0);
     for (var y = 0; y < n; y++) {
         for (var x = 0; x < n; x++) {
             let off = (vec2f(f32(x), f32(y)) + 0.5) / f32(n) - 0.5;
-            sum += seen(c.uv + off * step);
+            sum += seen(min(c.uv * frame.crop + off * step, last));
         }
     }
     let half_size = frame.picture.zw * 0.5;
     let q = abs((c.uv - 0.5) * frame.picture.zw) - half_size + frame.radius;
-    let edge = length(max(q, vec2f(0.0))) - frame.radius;
+    // How far it is from here to the edge, less than nothing inside.
+    let edge = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - frame.radius;
     let cover = clamp(0.5 - edge, 0.0, 1.0);
     return vec4f(sum / f32(n * n) * cover, cover);
 }

@@ -1,0 +1,22 @@
+_version: 2
+
+# Pictures and files in a conversation, and those that go with the next message.
+
+picture.view: { en: View image, zh: 看图片 }
+picture.open: { en: "Open %{name}", zh: "打开 %{name}" }
+picture.unseen.one: { en: "%{n} image", zh: "%{n} 张图片" }
+picture.unseen.more: { en: "%{n} images", zh: "%{n} 张图片" }
+picture.gone: { en: The image is gone or you don’t have permission to read it, zh: 图片不在了，或没有权限读取 }
+
+picture.copied: { en: Image copied, zh: 已复制图片 }
+picture.no_copy: { en: This image format can’t be copied yet, zh: 这种格式的图片还不能复制 }
+picture.not_copied: { en: Couldn’t copy the image. It’s gone or too large., zh: 没有复制成，图片不在了或太大 }
+
+# Under the name of a file on its way, where about 18 letters fit.
+picture.going: { en: Uploading…, zh: 正在传… }
+picture.failed: { en: Failed. Try again, zh: 没传上去，点一下重传 }
+
+picture.again: { en: Upload again, zh: 重新上传 }
+picture.remove: { en: Remove this image, zh: 去掉这张图片 }
+picture.remove.file: { en: Remove this file, zh: 去掉这个文件 }
+picture.cancel: { en: Cancel upload, zh: 取消上传 }

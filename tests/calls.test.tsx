@@ -85,6 +85,31 @@ test("Claude Code reads at once what is said while a command runs", async () => 
   expect(app.texts()).not.toContain("已中断");
 }, 60000);
 
+test("Claude Code reads what is said once it has compacted", async () => {
+  const app = await enter("换模型的");
+  await app.type(field, "/compact ");
+  await app.press("label:发送");
+  await app.wait(2500);
+  await app.type(field, "压缩时说的");
+  await app.press("label:发送");
+  // The keys to send it at once do nothing now.
+  await app.waitFor("正在压缩对话，压缩完就读", { timeout: 6000 });
+  expect(app.count("label:立即送达")).toBe(0);
+  await app.waitUntil(() => app.count("正在压缩对话，压缩完就读") === 0 && app.texts().filter((t) => t === "压缩时说的").length === 1, { timeout: 20000 });
+  expect(app.count("label:立即送达")).toBe(0);
+}, 60000);
+
+test("a message is quoted, and the answer shows what it is to", async () => {
+  const app = await enter("换模型的");
+  await app.press("label:引用回复 >> nth=0");
+  await app.waitUntil(() => app.value(field) === "> OK\n\n", { timeout: 3000 });
+  await app.type(field, "就这么办");
+  await app.press("label:发送");
+  // The quote stands over the answer, without its mark.
+  await app.waitFor("就这么办", { timeout: 8000 });
+  expect(app.texts().some((t) => t.startsWith("> "))).toBe(false);
+}, 60000);
+
 test("Codex: skills, and words that wait are shown", async () => {
   const app = await enter("换型号的");
   await app.type(field, "$ti");

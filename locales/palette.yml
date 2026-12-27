@@ -1,0 +1,33 @@
+_version: 2
+
+# What can be done. Those with … lead to a list of their own.
+palette.go_to_tab: { en: Go to tab…, zh: 前往标签… }
+palette.open_screen: { en: Remote desktop…, zh: 打开电脑屏幕… }
+palette.new_session: { en: New session…, zh: 新建会话… }
+palette.connect: { en: "Connect to %{name}", zh: "连接 %{name}" }
+palette.activity: { en: Show or hide activity, zh: 切换动态列表 }
+palette.refresh: { en: Refresh, zh: 刷新 }
+palette.theme: { en: Terminal theme…, zh: 终端主题… }
+palette.contrast: { en: Increase text contrast, zh: 提高文字对比度 }
+palette.glide: { en: Smooth cursor movement, zh: 光标平滑移动 }
+palette.blink: { en: Blinking cursor, zh: 光标闪烁 }
+palette.keys: { en: Show key bar, zh: 显示按键栏 }
+palette.keeps: { en: Remember if the keyboard was open, zh: 记住键盘是否打开 }
+palette.setting: { en: "Settings: %{name}", zh: "设置：%{name}" }
+
+# Headings.
+palette.tabs: { en: Tabs, zh: 标签 }
+palette.screens: { en: Screens, zh: 屏幕 }
+
+palette.none: { en: No results, zh: 没有找到 }
+palette.chosen: { en: "%{name}, selected", zh: "%{name}，已选" }
+palette.back: { en: Back to commands, zh: 返回命令 }
+palette.close: { en: Close command palette, zh: 关闭命令面板 }
+
+# In the empty field, there is room for about 30 letters.
+palette.search: { en: Search commands and tabs, zh: 搜索命令、会话、标签 }
+palette.search.tabs: { en: Search tabs, zh: 搜索标签 }
+palette.search.computers: { en: Search computers, zh: 搜索电脑 }
+palette.search.sessions: { en: Search by computer or type, zh: 搜索电脑或会话类型 }
+palette.search.themes: { en: Search terminal themes, zh: 搜索终端主题 }
+palette.search.commands: { en: Search commands, zh: 搜索命令 }

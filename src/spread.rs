@@ -4,7 +4,7 @@
 use comet_core::{Pane, PaneRef};
 use nsh_core::{GlassEffect, element::AdaptiveColor, prelude::*};
 
-use crate::{overview, store, ui::*};
+use crate::{overview, store, ui::*, words::t};
 
 const SIDE: f32 = 20.0;
 const GAP: f32 = 16.0;
@@ -163,7 +163,10 @@ impl Spread {
                                 .h(px(h + CAPTION))
                                 .items_center()
                                 .role(AccessibilityRole::Button)
-                                .label(format!("窗口：{line}"))
+                                .label({
+                                    let line = line.clone();
+                                    move || t!("spread.window", name = line)
+                                })
                                 .on_press(move || choose(at))
                                 .child(
                                     view()
@@ -209,7 +212,7 @@ impl Spread {
                     .glass_effect(GlassEffect::Regular.interactive())
                     .bg(rgba(0xFFFFFF24))
                     .role(AccessibilityRole::Button)
-                    .label(label)
+                    .label(move || t!(label))
                     .child(image(src).size(px(19.0)).tint_color(white()))
             };
             view()
@@ -235,7 +238,7 @@ impl Spread {
                                 .h(px(48.0))
                                 .px(px(16.0))
                                 .pointer_events(move || if self.taps.get() { PointerEvents::BoxNone } else { PointerEvents::None })
-                                .child(dark(CLOSE, "关闭窗口总览").on_press(move || self.leave()))
+                                .child(dark(CLOSE, "spread.close").on_press(move || self.leave()))
                                 .child(
                                     text(move || title.get())
                                         .flex_1()
@@ -280,7 +283,7 @@ impl Spread {
                                 })
                                 .child(image(GRID).size(px(18.0)).tint_color(white()))
                                 .child(
-                                    text("全部标签").text_size(px(16.0)).font_weight(FontWeight::MEDIUM).text_color(white()),
+                                    text(|| t!("common.all_tabs")).text_size(px(16.0)).font_weight(FontWeight::MEDIUM).text_color(white()),
                                 ),
                         ),
                 )

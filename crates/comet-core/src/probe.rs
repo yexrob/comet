@@ -19,10 +19,17 @@ rex="$(command -v rex)"
 done
 say rex "$rex"
 for s in "$HOME/Library/Application Support/rex/server.sock" "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/rex/server.sock"; do
-  [ -S "$s" ] && say rexsock "$s"
+  [ -S "$s" ] && say rexsock "$s" && runs=rex
 done
-say tmux "$(command -v tmux)"
-say herdr "$(command -v herdr)"
+herdr="$(command -v herdr)"
+say herdr "$herdr"
+tmux="$(command -v tmux)"
+# Comet brings a small one to a Mac: for when there is nothing else, and for as
+# long as something is open in it.
+if [ -z "$tmux" ] && [ -x "$COMET_TMUX" ]; then
+  if [ -z "$runs$herdr" ] || "$COMET_TMUX" list-sessions >/dev/null 2>&1; then tmux="$COMET_TMUX"; fi
+fi
+say tmux "$tmux"
 say mosh "$(command -v mosh-server)"
 ts="$(command -v tailscale)"
 [ -z "$ts" ] && [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ] && ts=/Applications/Tailscale.app/Contents/MacOS/Tailscale
@@ -117,6 +124,35 @@ mod tests {
         assert_eq!(offer.tmux.as_deref(), Some("/opt/homebrew/bin/tmux"));
         assert_eq!(offer.herdr, None);
         assert_eq!(offer.route, Route::Relay);
+    }
+
+    /// What the script finds, for a `PATH` with only these programs.
+    fn finds(programs: &[&str], open: bool) -> Offer {
+        use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("comet-probe-{}-{n}", std::process::id()));
+        let put = |name: &str, says: &str| {
+            fs::write(folder.join(name), format!("#!/bin/sh\n{says}\n")).unwrap();
+            fs::set_permissions(folder.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        fs::create_dir_all(&folder).unwrap();
+        programs.iter().for_each(|name| put(name, "exit 0"));
+        put("spare", if open { "exit 0" } else { "exit 1" });
+        let mut script = Command::new("/bin/sh");
+        script.args(["-c", SCRIPT]).env_clear().env("HOME", &folder).env("COMET_TMUX", folder.join("spare"));
+        let out = script.env("PATH", format!("{}:/usr/bin:/bin", folder.display())).output().unwrap();
+        fs::remove_dir_all(folder).unwrap();
+        parse(&String::from_utf8(out.stdout).unwrap())
+    }
+
+    #[test]
+    fn the_tmux_that_comes_along_stands_back() {
+        let tmux = |programs: &[&str], open| finds(programs, open).tmux.map(|at| at.rsplit('/').next().unwrap().to_owned());
+        assert_eq!(tmux(&[], false).as_deref(), Some("spare"), "there is nothing else");
+        assert_eq!(tmux(&["tmux"], true).as_deref(), Some("tmux"), "it opens the same sessions");
+        assert_eq!(tmux(&["herdr"], false), None);
+        assert_eq!(tmux(&["herdr"], true).as_deref(), Some("spare"), "something is still open there");
     }
 
     #[test]

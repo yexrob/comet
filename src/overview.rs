@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use comet_core::{PaneRef, Session, Tab, host::Phase};
 use comet_term::{Term, TermOptions, render::Painter};
-use nsh_base::{MenuButtonItem, menu_button};
+use nsh_base::MenuButtonItem;
 use nsh_core::{
     GlassEffect, ScrollbarSetting,
     element::{AdaptiveColor, ScrollEvent, SignalEquals, signal_with, untracked},
@@ -18,6 +18,7 @@ use crate::{
     prefs,
     store::{self, network},
     ui::*,
+    words::t,
 };
 
 const SIDE: f32 = 18.0;
@@ -207,7 +208,7 @@ fn pages(computer: String, here: Signal<Here>, over: Signal<bool>, far: Animated
                             .child(
                                 frame()
                                     .role(AccessibilityRole::Button)
-                                    .label("新建标签")
+                                    .label(|| t!("common.new_tab"))
                                     .on_press(move || {
                                         let Some((source, id)) = session.with_untracked(|s| s.as_ref().map(|s| (s.source, s.id.clone()))) else { return };
                                         let (on, to) = (new_on.clone(), new_to.clone());
@@ -226,7 +227,7 @@ fn pages(computer: String, here: Signal<Here>, over: Signal<bool>, far: Animated
                                             .bg(rgb(0x1B1D22))
                                             .child(image(PLUS).size(px(28.0)).tint_color(rgb(FAINT))),
                                     )
-                                    .child(caption(None, "新建标签".into())),
+                                    .child(caption(None, || t!("common.new_tab"))),
                             ),
                     ),
             )
@@ -241,7 +242,7 @@ fn pages(computer: String, here: Signal<Here>, over: Signal<bool>, far: Animated
             .backdrop_blur(px(20.0))
             .glass_effect(GlassEffect::Regular.interactive())
             .role(AccessibilityRole::Button)
-            .label(label)
+            .label(move || t!(label))
             .child(image(src).size(px(21.0)).tint_color(white()))
     };
     let made = {
@@ -288,7 +289,7 @@ fn pages(computer: String, here: Signal<Here>, over: Signal<bool>, far: Animated
                     .items_center()
                     .h(px(48.0))
                     .px(px(16.0))
-                    .child(round(CLOSE, "关闭总览").on_press(move || leave(over, far)))
+                    .child(round(CLOSE, "overview.close").on_press(move || leave(over, far)))
                     .child(
                         view()
                             .flex_1()
@@ -313,11 +314,11 @@ fn pages(computer: String, here: Signal<Here>, over: Signal<bool>, far: Animated
                             })),
                     )
                     .child(
-                        menu_button()
-                            .items(vec![MenuButtonItem::new("new", "新建会话").icon("plus.rectangle.on.rectangle")])
-                            .accessibility_label("更多")
+                        menu(22.5)
+                            .items(|| vec![MenuButtonItem::new("new", t!("common.new_session")).icon("plus.rectangle.on.rectangle")])
+                            .accessibility_label(|| Some(t!("common.more").into()))
                             .on_select(move |_: &SharedString| made())
-                            .child(round(DOTS, "更多")),
+                            .child(round(DOTS, "common.more")),
                     ),
             ),
         )
@@ -343,9 +344,9 @@ fn switcher(computer: String, live: Memo<Option<store::Live>>, to: Rc<dyn Fn(Her
         .items_center()
         .pointer_events(PointerEvents::BoxNone)
         .child(
-            menu_button()
+            menu(23.0)
                 .items(items)
-                .accessibility_label("切换电脑")
+                .accessibility_label(|| Some(t!("common.switch_computer").into()))
                 .on_select(move |id: &SharedString| {
                     let first = store::live_now(id).and_then(|l| {
                         let sessions = l.state.sessions?;
@@ -379,7 +380,7 @@ fn frame() -> View {
     view().w(px(width())).active(|s| s.scale(0.97)).transition_transform().duration(200.0)
 }
 
-fn caption(face: Option<Face>, title: String) -> impl IntoElement {
+fn caption(face: Option<Face>, title: impl IntoReactive<SharedString>) -> impl IntoElement {
     view()
         .flex_row()
         .items_center()

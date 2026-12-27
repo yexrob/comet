@@ -1,0 +1,144 @@
+_version: 2
+
+# A computer’s screen, and the menu over it. The device is “this iPhone” or “this Mac”.
+
+desk.paste: { en: "Paste %{device}’s clipboard", zh: "粘贴%{device}的剪贴板" }
+desk.type: { en: "Type text from %{device}’s clipboard", zh: "输入%{device}剪贴板的文字" }
+desk.no_text: { en: "There’s no text in %{device}’s clipboard", zh: "%{device}的剪贴板里没有文字" }
+desk.lock: { en: Lock screen, zh: 锁定屏幕 }
+desk.locking: { en: Asked the computer to lock its screen, zh: 已请求锁屏 }
+desk.displays: { en: Displays, zh: 显示器 }
+desk.display: { en: "Display %{n}", zh: "显示器 %{n}" }
+desk.display.own: { en: Built-in display, zh: 内建显示器 }
+desk.password.other: { en: Use another password, zh: 换一个密码 }
+desk.password.gone: { en: Password removed. You’ll be asked for it next time., zh: 已忘记屏幕密码，再打开时重新输入 }
+
+# What there is to look at: the open windows, other applications, everything.
+desk.windows: { en: Open windows, zh: 打开的窗口 }
+desk.apps: { en: Other apps, zh: 其他应用 }
+desk.apps.all: { en: All, zh: 全部 }
+desk.apps.fewer: { en: Fewer, zh: 收起 }
+desk.fill: { en: Fill iPhone, zh: 铺满手机 }
+desk.fill.how: { en: Easy to read, zh: 字够大 }
+desk.fill.not: { en: The computer can’t make a screen for this iPhone right now, zh: 电脑现在建不了手机形状的屏幕 }
+desk.whole: { en: Whole desktop, zh: 整个桌面 }
+desk.whole.how: { en: As it is, zh: 原来的比例 }
+desk.find: { en: Search windows and apps, zh: 搜索窗口和应用 }
+desk.find.clear: { en: Clear search, zh: 清空搜索 }
+desk.nothing: { en: "Nothing found for “%{word}”", zh: "没有找到“%{word}”" }
+desk.later: { en: Reconnecting. Try again in a moment., zh: 正在重连，请稍后再试 }
+desk.no_window: { en: "%{name} is open, but has no window yet", zh: "“%{name}”打开了，但还没有窗口" }
+
+# One window by itself.
+desk.only: { en: "Show only “%{name}”", zh: "只看“%{name}”" }
+desk.switch: { en: Switch window, zh: 切换窗口 }
+desk.menus: { en: "%{name} menu bar", zh: "%{name}的菜单栏" }
+desk.size: { en: Window size, zh: 窗口大小 }
+desk.size.phone: { en: Fit this iPhone, zh: 贴合手机 }
+desk.size.own: { en: As on the computer, zh: 和电脑上一样 }
+desk.window.close: { en: Close this window, zh: 关闭这个窗口 }
+desk.window.other: { en: Open another window, zh: 打开别的窗口 }
+
+# The phone as a display of the computer, with several windows on it.
+desk.app.open: { en: Open an app, zh: 打开应用 }
+desk.text: { en: Text size, zh: 字的大小 }
+desk.text.large: { en: Larger text, zh: 字大一些 }
+desk.text.more: { en: More space, zh: 内容多一些 }
+
+desk.closed: { en: The window was closed, zh: 窗口已关闭 }
+desk.closed.name: { en: "“%{name}” was closed", zh: "“%{name}”已关闭" }
+
+desk.locked: { en: The computer is locked, zh: 电脑锁屏了 }
+desk.locked.how:
+  en: Unlock it there and the picture comes back by itself. Terminals keep working in the meantime.
+  zh: 在电脑上解锁后，画面会自己回来。终端不受影响，可以接着用。
+desk.locked.go: { en: Go to terminals, zh: 去终端 }
+
+# Where there is no picture: a title, best on one line, and what to do about it.
+desk.opening: { en: Opening the screen…, zh: 正在打开屏幕… }
+desk.lost: { en: Connection lost. Reconnecting…, zh: 连接断开，正在重连… }
+desk.ended: { en: Control ended on the computer, zh: 电脑那边结束了控制 }
+desk.leave: { en: Close, zh: 退出 }
+desk.not_allowed: { en: Screen recording isn’t allowed yet, zh: 电脑还没有允许录制屏幕 }
+desk.not_allowed.how:
+  en: On the computer, click Comet in the menu bar and allow screen recording. The screen then shows up here by itself.
+  zh: 在电脑上点菜单栏里的 Comet，允许“屏幕录制”。允许后这里会自动接上。
+desk.paused.how: { en: Turn them back on in the computer’s Comet menu., zh: 在电脑的 Comet 菜单里重新打开。 }
+desk.no_display: { en: The computer has no display, zh: 电脑没有接显示器 }
+desk.no_display.how: { en: Connect a display or open the laptop’s lid., zh: 接上显示器，或打开笔记本的盖子。 }
+desk.no_picture: { en: No picture from the computer, zh: 暂时取不到电脑的画面 }
+desk.no_picture.how: { en: Trying again…, zh: 正在重试。 }
+desk.no_recording: { en: Screen recording is stuck on the computer, zh: 电脑的录屏服务卡住了 }
+desk.no_recording.how:
+  en: macOS says that it is recording, but sends no picture. Restarting this service fixes it. Anything else that is recording the screen right now will be cut off.
+  zh: macOS 说它在录屏，却一直不给画面。重启这个服务就好；电脑上别的正在进行的录屏会中断。
+desk.no_recording.mend: { en: Restart screen recording, zh: 重启录屏服务 }
+desk.off: { en: Screen Sharing is turned off, zh: 这台电脑没有打开屏幕共享 }
+desk.off.how:
+  en: On the computer, open System Settings → General → Sharing and turn on Screen Sharing. Nothing else to install.
+  zh: 在电脑上打开：系统设置 → 通用 → 共享 → 屏幕共享。不用装别的软件。
+
+# The way to the computer is cut: over its last picture, how old that is.
+desk.stuck: { en: The picture has stopped, zh: 画面停住了 }
+desk.stuck.since: { en: "%{ago} · Reconnecting…", zh: "停在 %{ago}，正在重连" }
+desk.seconds_ago: { en: "%{n} s ago", zh: "%{n} 秒前" }
+desk.back: { en: Reconnected, zh: 已重新连接 }
+desk.missed: { en: Your last tap may not have arrived, zh: 刚才的点按可能没送到 }
+
+# Typed text that is not at the computer yet, and what it waits for.
+desk.draft.later: { en: Sent once it’s reconnected, zh: 连上后送出 }
+desk.draft.place: { en: "Choose a text field, then send", zh: 点一下输入框再送出 }
+desk.draft.drop: { en: Discard this text, zh: 丢掉这段字 }
+
+desk.sign_in: { en: Sign in to this computer’s screen, zh: 登录这台电脑的屏幕 }
+desk.sign_in.how:
+  en: Use the computer’s user name and login password. The password is kept only in this device’s keychain.
+  zh: 用电脑上的用户名和登录密码。只保存在这台 iPhone 的钥匙串里。
+desk.sign_in.password: { en: Login password, zh: 登录密码 }
+desk.sign_in.go: { en: Open screen, zh: 打开屏幕 }
+desk.refused: { en: "Wrong password, or this user has no access", zh: 密码不对，或这个用户不能共享屏幕 }
+
+# After a tap with ⌘ or others held, for a moment over the picture.
+desk.click: { en: "%{keys}-click", zh: "%{keys} 点按" }
+
+# Keys of the row over the edge that have a word for their sign.
+desk.key.space: { en: space, zh: 空格 }
+desk.key.page_up: { en: page up, zh: 上页 }
+desk.key.page_down: { en: page down, zh: 下页 }
+
+# What a key does with ⌘, ⌃, ⌥ or ⇧ held, in small letters below its sign. The
+# row is narrow: the shorter these are, the more keys are in sight.
+desk.do.switch: { en: Switch app, zh: 切换 }
+desk.do.all: { en: Select all, zh: 全选 }
+desk.do.save: { en: Save, zh: 存储 }
+desk.do.close: { en: Close window, zh: 关窗口 }
+desk.do.quit: { en: Quit, zh: 退出 }
+desk.do.windows: { en: All windows, zh: 全部窗口 }
+desk.do.left: { en: Left desktop, zh: 左桌面 }
+desk.do.right: { en: Right desktop, zh: 右桌面 }
+desk.do.interrupt: { en: Interrupt, zh: 中断 }
+desk.do.input: { en: Input source, zh: 输入法 }
+desk.do.word_before: { en: Previous word, zh: 前一词 }
+desk.do.word_after: { en: Next word, zh: 后一词 }
+desk.do.word_gone: { en: Delete word, zh: 删一词 }
+desk.do.capture: { en: Capture screen, zh: 全屏截图 }
+desk.do.capture_area: { en: Capture area, zh: 选区截图 }
+desk.do.capture_app: { en: Screenshot app, zh: 截图工具 }
+desk.do.redo: { en: Redo, zh: 重做 }
+desk.do.reopen: { en: Reopen tab, zh: 找回标签 }
+desk.do.force_quit: { en: Force quit, zh: 强制退出 }
+desk.do.dock: { en: Dock, zh: 程序坞 }
+desk.do.lock: { en: Lock screen, zh: 锁屏 }
+desk.do.full: { en: Full screen, zh: 全屏 }
+desk.do.emoji: { en: Emoji, zh: 表情 }
+desk.do.before: { en: Previous, zh: 上一项 }
+desk.do.line: { en: New line, zh: 换行 }
+
+# Only read aloud.
+desk.key.does: { en: "%{does} (%{key})", zh: "%{does}（%{key}）" }
+desk.screen: { en: Computer screen, zh: 电脑屏幕 }
+desk.typed: { en: Remote keyboard input, zh: 远程键盘输入 }
+desk.trackpad: { en: Trackpad mode, zh: 触控板模式 }
+desk.touch: { en: Direct touch mode, zh: 直接触摸模式 }
+desk.shortcuts: { en: Shortcut keys, zh: 控制键 }
+desk.zoom: { en: Zoom, zh: 缩放 }

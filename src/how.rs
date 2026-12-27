@@ -31,6 +31,7 @@ use crate::{
     pane::{self, Open},
     store,
     ui::*,
+    words::t,
 };
 
 const WARN: AdaptiveColor = AdaptiveColor::rgb(0xA34B00, 0xFFAB57);
@@ -61,38 +62,39 @@ fn model(id: &str) -> String {
     id.to_owned()
 }
 
-/// How many of five bars are lit, and the word for it.
+/// How many of five bars are lit, and the key of the word for it.
 fn effort(id: &str) -> Option<(usize, &'static str)> {
     Some(match id {
-        "none" => (0, "不思考"),
-        "minimal" => (1, "极低"),
-        "low" => (1, "低"),
-        "medium" => (2, "中"),
-        "high" => (3, "高"),
-        "xhigh" => (4, "超高"),
-        "max" => (5, "最高"),
+        "none" => (0, "how.level.none"),
+        "minimal" => (1, "how.level.minimal"),
+        "low" => (1, "how.level.low"),
+        "medium" => (2, "how.level.medium"),
+        "high" => (3, "how.level.high"),
+        "xhigh" => (4, "how.level.xhigh"),
+        "max" => (5, "how.level.max"),
         _ => return None,
     })
 }
 
-/// Its sign, in one word, in full, and what it means.
+/// Its sign, and the keys of its name in one word, in full, and of what it
+/// means.
 fn leave(of: Leave) -> (ImageAsset, &'static str, &'static str, &'static str) {
     match of {
-        Leave::Ask => (LEAVE_ASK, "询问", "每次询问", "改文件、跑命令前先问你"),
-        Leave::Edits => (PEN, "改文件", "自动改文件", "改文件不问，其他仍会问你"),
-        Leave::Plan => (LEAVE_PLAN, "计划", "只做计划", "先写计划，你同意后才动手"),
-        Leave::Auto => (LEAVE_AUTO, "自动", "自动判断", "它觉得有风险时才问你"),
-        Leave::Read => (EYE, "只读", "只读", "只能看，不能改"),
-        Leave::All => (LEAVE_ALL, "全部允许", "全部允许", "改文件、跑命令都不再问你"),
+        Leave::Ask => (LEAVE_ASK, "how.ask", "how.ask.full", "how.ask.means"),
+        Leave::Edits => (PEN, "how.edits", "how.edits.full", "how.edits.means"),
+        Leave::Plan => (LEAVE_PLAN, "how.plan", "how.plan.full", "how.plan.means"),
+        Leave::Auto => (LEAVE_AUTO, "how.auto", "how.auto.full", "how.auto.means"),
+        Leave::Read => (EYE, "how.read", "how.read", "how.read.means"),
+        Leave::All => (LEAVE_ALL, "how.all", "how.all", "how.all.means"),
     }
 }
 
 /// What it means for this agent.
 fn means(of: Leave, is_codex: bool) -> &'static str {
     match of {
-        Leave::Edits if is_codex => "项目里放手做，联网或动项目外才问",
-        Leave::Read if is_codex => "只看，要改会先问你",
-        Leave::Auto => "由模型判断放行还是拦下",
+        Leave::Edits if is_codex => "how.edits.codex",
+        Leave::Read if is_codex => "how.read.codex",
+        Leave::Auto => "how.auto.model",
         _ => leave(of).3,
     }
 }
@@ -177,16 +179,19 @@ pub fn row(ways: &Ways, tight: Rc<dyn Fn() -> bool>) -> impl IntoElement + use<>
                 .h(px(44.0))
                 .gap(px(6.0))
                 .role(AccessibilityRole::Button)
-                .label("收起设置")
+                .label(|| t!("how.hide"))
                 .active(|s| s.opacity(0.5))
                 .on_press(move || ways.turn(false))
                 .child(icon(DOWN, 15.0, INK2))
-                .child(words("收起设置".into(), INK2).font_weight(FontWeight::MEDIUM));
+                .child(words(t!("how.hide"), INK2).font_weight(FontWeight::MEDIUM));
         }
         let mut said: Vec<String> = how.model.iter().map(|m| model(m)).collect();
-        said.extend(level.map(|(_, word)| format!("思考等级{word}")));
-        said.extend(of.map(|o| o.2.to_owned()));
-        said.extend(how.used.map(|n| format!("上下文 {}", short(n))));
+        said.extend(level.map(|(_, word)| t!("how.short.level", level = t!(word))));
+        said.extend(of.map(|o| t!(o.2)));
+        said.extend(how.used.map(|n| t!("how.short.context", used = short(n))));
+        // On a narrow phone the two buttons leave room for the words alone;
+        // what unfolds has the rest.
+        let roomy = !tight.get() || win().width.0 >= 390.0;
         view()
             .flex_1()
             .flex_row()
@@ -194,7 +199,7 @@ pub fn row(ways: &Ways, tight: Rc<dyn Fn() -> bool>) -> impl IntoElement + use<>
             .h(px(44.0))
             .gap(px(12.0))
             .role(AccessibilityRole::Button)
-            .label(format!("运行方式：{}", said.join("，")))
+            .label(t!("how.short", all = said.join(&*t!("how.short.comma"))))
             .active(|s| s.opacity(0.5))
             .on_press({
                 let ways = ways.clone();
@@ -208,8 +213,7 @@ pub fn row(ways: &Ways, tight: Rc<dyn Fn() -> bool>) -> impl IntoElement + use<>
                     .gap(px(5.0))
                     .child(mark(&open, 18.0))
                     .child(words(model(id), INK).flex_shrink(1.0).font_weight(FontWeight::SEMIBOLD))
-                    // What unfolds has them where there is no room.
-                    .child(level.filter(|_| !tight.get() || win().width.0 >= 390.0).map(|(lit, _)| bars(lit, 1.0).flex_shrink(0.0).ml(px(2.0))))
+                    .child(level.filter(|_| roomy).map(|(lit, _)| bars(lit, 1.0).flex_shrink(0.0).ml(px(2.0))))
             }))
             .child(of.map(|(sign, word, ..)| {
                 view()
@@ -217,8 +221,8 @@ pub fn row(ways: &Ways, tight: Rc<dyn Fn() -> bool>) -> impl IntoElement + use<>
                     .items_center()
                     .flex_shrink(0.0)
                     .gap(px(4.0))
-                    .child(icon(sign, 18.0, ink))
-                    .child(words(word.into(), ink).font_weight(FontWeight::MEDIUM))
+                    .child(roomy.then(|| icon(sign, 18.0, ink)))
+                    .child(words(t!(word), ink).font_weight(FontWeight::MEDIUM))
             }))
             // The gap before it is enough.
             .child(view().flex_1().ml(px(-12.0)))
@@ -400,7 +404,7 @@ impl Ways {
             None => true,
         };
         if waits && self.mood.get_untracked() != Mood::Idle {
-            return store::notice("等它停下来再换成这一档");
+            return store::notice(t!("how.waits.this"));
         }
         if !self.hears() {
             return;
@@ -430,8 +434,8 @@ impl Ways {
                 Ok(()) => open.room.stands.set(Some(to)),
                 // It may have gone half of the way.
                 Err(None) => match stands(&open.term.screen_text()).filter(|l| !is_codex && Some(*l) != now) {
-                    Some(l) => store::notice(format!("没有换成，现在是“{}”", leave(l).2)),
-                    None => store::notice("没有换成，去终端看看"),
+                    Some(l) => store::notice(t!("how.missed.now", name = t!(leave(l).2))),
+                    None => store::notice(t!("how.missed")),
                 },
                 Err(Some(why)) => {
                     if !is_codex {
@@ -453,11 +457,11 @@ impl Ways {
             || self.open.talk.with_untracked(|t| t.as_ref().is_some_and(|t| crate::chat::pending(t).is_some()));
         let why = match () {
             () if self.doing.with_untracked(Option::is_some) => return false,
-            () if self.open.input.with_untracked(Option::is_none) => "还没连上，稍后再试",
-            () if asks => "先回答它的问题",
+            () if self.open.input.with_untracked(Option::is_none) => "common.not_yet",
+            () if asks => "how.answer",
             () => return true,
         };
-        store::notice(why);
+        store::notice(t!(why));
         false
     }
 
@@ -502,7 +506,7 @@ impl Ways {
             }
             ways.doing.set(None);
             if !well {
-                ways.miss("没有换成，去终端看看");
+                ways.miss(t!("how.missed"));
             }
         });
     }
@@ -532,7 +536,7 @@ impl Ways {
             return self.aim.set(None);
         }
         if self.mood.get_untracked() != Mood::Idle {
-            return self.miss("等它停下来再换");
+            return self.miss(t!("how.waits"));
         }
         let wire = self.open.input.get_untracked();
         let (true, Some(wire)) = (self.hears(), wire) else { return self.aim.set(None) };
@@ -576,7 +580,7 @@ impl Ways {
     /// Opens a list on the screen of Codex and has it here.
     fn list(&self) {
         if self.mood.get_untracked() != Mood::Idle {
-            return store::notice("等它停下来再换");
+            return store::notice(t!("how.waits"));
         }
         if self.hears() {
             self.open.say("/model");
@@ -594,7 +598,7 @@ impl Ways {
         if there.is_none() || there != self.menu.get_untracked() {
             self.grow();
             self.have(there);
-            return store::notice("列表变了，再选一次");
+            return store::notice(t!("how.list_changed"));
         }
         self.open.bytes(row.number.to_string().into_bytes());
         self.follow("row", false);
@@ -612,7 +616,7 @@ impl Ways {
             }
             ways.doing.set(None);
             if first && now.is_none() || !first && now == was {
-                store::notice("没有换成，去终端看看");
+                store::notice(t!("how.missed"));
             }
             if !ways.shown.get_untracked() {
                 ways.have(now);
@@ -625,7 +629,7 @@ impl Ways {
 
     fn shorten(&self) {
         if self.mood.get_untracked() != Mood::Idle {
-            store::notice("等它停下来再压缩");
+            store::notice(t!("how.compact.waits"));
         } else if self.hears() {
             self.open.say("/compact");
             self.turn(false);
@@ -660,23 +664,23 @@ async fn other(term: &Term, was: &Option<Menu>) -> Option<Menu> {
 /// Goes through the lists of Codex, open or about to be, to a level of the
 /// model it has. Says why it could not.
 async fn level_of_codex(term: &Term, wire: &UnboundedSender<PaneInput>, id: &str) -> Result<(), String> {
-    const LOST: &str = "没有换成，去终端看看";
-    let press = |row: &Row| wire.send(PaneInput::Bytes(row.number.to_string().into_bytes())).map_err(|_| LOST.to_owned());
+    const LOST: &str = "how.missed";
+    let press = |row: &Row| wire.send(PaneInput::Bytes(row.number.to_string().into_bytes())).map_err(|_| t!(LOST));
     let models = other(term, &None).await;
-    press(models.as_ref().and_then(|m| m.rows.iter().find(|r| r.current)).ok_or(LOST)?)?;
+    press(models.as_ref().and_then(|m| m.rows.iter().find(|r| r.current)).ok_or_else(|| t!(LOST))?)?;
     let mut levels = other(term, &models).await;
     // The highest ones are behind another row.
     for _ in 0..2 {
-        let rows = levels.as_ref().filter(|m| m.title.contains("Reasoning")).map(|m| &m.rows[..]).ok_or(LOST)?;
+        let rows = levels.as_ref().filter(|m| m.title.contains("Reasoning")).map(|m| &m.rows[..]).ok_or_else(|| t!(LOST))?;
         if let Some(row) = rows.iter().find(|r| level_named(&r.name) == Some(id)) {
             press(row)?;
-            return if other(term, &levels).await == levels { Err(LOST.into()) } else { Ok(()) };
+            return if other(term, &levels).await == levels { Err(t!(LOST)) } else { Ok(()) };
         }
         let Some(more) = rows.iter().find(|r| r.name.starts_with("More reasoning")) else { break };
         press(more)?;
         levels = other(term, &levels).await;
     }
-    Err(format!("这个型号没有“{}”这一档", effort(id).map_or("", |e| e.1)))
+    Err(t!("how.level.missing", level = effort(id).map(|e| t!(e.1)).unwrap_or_default()))
 }
 
 /// The level by the name it has in the lists of Codex.
@@ -721,8 +725,8 @@ async fn leave_claude(term: &Term, wire: &UnboundedSender<PaneInput>, to: Leave)
         }
         if now == first {
             return Err(Some(match to {
-                Leave::All => "要用“全部允许”，得在电脑上带 --dangerously-skip-permissions 重开 Claude Code".into(),
-                _ => format!("这个会话里没有“{}”这一档", leave(to).2),
+                Leave::All => t!("how.all.restart"),
+                _ => t!("how.missing", name = t!(leave(to).2)),
             }));
         }
     }
@@ -744,7 +748,7 @@ async fn leave_codex(open: &Open, wire: &UnboundedSender<PaneInput>, to: Leave) 
     open.say("/permissions");
     let list = other(term, &None).await;
     let rows = list.as_ref().filter(|m| m.title.ends_with("Permissions")).map(|m| &m.rows[..]).ok_or(None)?;
-    let row = rows.iter().find(|r| leave_named(&r.name) == Some(to)).ok_or_else(|| Some(format!("这个 Codex 没有“{}”这一档", leave(to).2)))?;
+    let row = rows.iter().find(|r| leave_named(&r.name) == Some(to)).ok_or_else(|| Some(t!("how.missing.codex", name = t!(leave(to).2))))?;
     press(row)?;
     // Only its own word for it counts, or that it was so before.
     let mut sure = false;
@@ -794,7 +798,7 @@ fn power(ways: &Ways) -> impl IntoElement + use<> {
     let waits = computed(move || codex && mood.get() != Mood::Idle);
     let at = computed(move || level.get().and_then(|l| EFFORTS.iter().position(|e| *e == l)).unwrap_or(0));
     let most = computed(move || at.get() == last);
-    let word = move || effort(EFFORTS[at.get()]).map_or("", |e| e.1);
+    let word = move || effort(EFFORTS[at.get()]).map(|e| t!(e.1)).unwrap_or_default();
     let part = move || (at.get() as f32 / (last - 1) as f32).min(1.0);
     // Where the track ends, and the steps on it.
     let rest = LAST + GAP;
@@ -815,14 +819,14 @@ fn power(ways: &Ways) -> impl IntoElement + use<> {
         .min_h(px(52.0))
         .active(|s| s.opacity(0.5))
         .role(AccessibilityRole::Button)
-        .label("换模型")
+        .label(|| t!("common.change_model"))
         .on_press(move || to.models())
         .child(
             view()
                 .flex_row()
                 .items_center()
                 .gap(px(5.0))
-                .child(text("思考").text_size(px(15.0)).text_color(INK2))
+                .child(text(|| t!("how.thinking")).text_size(px(15.0)).text_color(INK2))
                 .child(
                     text(word)
                         .text_size(px(17.0))
@@ -841,10 +845,10 @@ fn power(ways: &Ways) -> impl IntoElement + use<> {
                     text(move || {
                         let name = how.with(|h| h.model.as_deref().map(model)).unwrap_or_default();
                         match at.get() {
-                            _ if doing.get().is_some() => "正在切换…".to_owned(),
-                            _ if waits.get() => format!("{name} · 停下来后可调"),
-                            4 => format!("{name} · 用量最多"),
-                            3 => format!("{name} · 更费用量"),
+                            _ if doing.get().is_some() => t!("how.changing"),
+                            _ if waits.get() => t!("how.model.waits", name = name),
+                            4 => t!("how.model.most", name = name),
+                            3 => t!("how.model.high", name = name),
                             _ => name,
                         }
                     })
@@ -940,7 +944,7 @@ fn power(ways: &Ways) -> impl IntoElement + use<> {
                 .max(last as f64)
                 .value(move || Some(SliderValue::Single(at.get() as f64)))
                 .disabled(move || doing.get().is_some() || waits.get())
-                .accessibility_label(move || Some(SharedString::from(format!("思考等级 {}", word()))))
+                .accessibility_label(move || Some(SharedString::from(t!("how.level.now", level = word()))))
                 .track_class("h-[44px] justify-center pl-[26px] pr-[19px]")
                 .indicator_class("h-[44px]")
                 .thumb_class("size-[44px] rounded-full border-2 border-transparent focus-visible:border-[#0A5CFF]")
@@ -958,7 +962,7 @@ fn models(ways: &Ways) -> impl IntoElement + use<> {
         .into_iter()
         .map(|(id, word)| {
             let (to, current) = (ways.clone(), now.contains(id));
-            choice("模型", word.to_owned(), current, move || {
+            choice("how.model", word.to_owned(), current, move || {
                 to.grow();
                 to.picking.set(false);
                 to.set(id, format!("/model {id}"), "Set model to", move |h| h.model.as_deref().is_some_and(|m| model(m).to_lowercase().contains(id)));
@@ -967,7 +971,7 @@ fn models(ways: &Ways) -> impl IntoElement + use<> {
         .collect();
     let long = how.used.is_some_and(|n| n > 50_000);
     view().child(rows).child(
-        text(if long { "新对话也会用它。这个对话较长，换了以后下一次回答会慢些，用量也多些。" } else { "新对话也会用它。" })
+        text(move || t!(if long { "how.model.lasts.long" } else { "how.model.lasts" }))
             .px(px(4.0))
             .mt(px(4.0))
             .mb(px(6.0))
@@ -999,15 +1003,15 @@ fn grants(ways: &Ways) -> impl IntoElement + use<> {
                 .opacity(if not { 0.45_f32 } else { 1.0 })
                 .active(|s| s.opacity(0.5))
                 .role(AccessibilityRole::Button)
-                .label(format!("权限 {name}{}", if current { "，已选" } else { "" }))
+                .label(move || t!(if current { "how.choice.on" } else { "how.choice" }, of = t!("how.permissions"), name = t!(name)))
                 .on_press(move || to.grant(of))
                 .child(view().w(px(24.0)).items_center().child(icon(sign, 20.0, if of == All { WARN } else { INK })))
                 .child(
                     view()
                         .flex_1()
                         .ml(px(9.0))
-                        .child(text(name).text_size(px(15.5)).font_weight(if current { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }))
-                        .child(text(if not { "这个会话里没有这一档" } else { means(of, is_codex) }).mt(px(1.0)).text_size(px(13.0)).text_color(INK2)),
+                        .child(text(move || t!(name)).text_size(px(15.5)).font_weight(if current { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }))
+                        .child(text(move || t!(if not { "how.missing.this" } else { means(of, is_codex) })).mt(px(1.0)).text_size(px(13.0)).text_color(INK2)),
                 )
                 .child(current.then(|| icon(CHECK, 17.0, BLUE)))
         })
@@ -1020,7 +1024,7 @@ fn grants(ways: &Ways) -> impl IntoElement + use<> {
         let (no, yes) = (ways.clone(), ways.clone());
         view()
             .pt(px(4.0))
-            .child(again("以后 Codex 改电脑上任何文件、联网跑命令，都不再问你。", "确认全部允许", move || yes.grant(All), move || {
+            .child(again("how.all.sure", "how.all.yes", move || yes.grant(All), move || {
                 no.grow();
                 no.all.set(false);
             }))
@@ -1028,8 +1032,8 @@ fn grants(ways: &Ways) -> impl IntoElement + use<> {
     })
 }
 
-/// One of a list.
-fn choice(of: &str, name: String, current: bool, press: impl Fn() + 'static) -> View {
+/// One of a list. `of` is the key of what they are.
+fn choice(of: &'static str, name: String, current: bool, press: impl Fn() + 'static) -> View {
     view()
         .flex_row()
         .items_center()
@@ -1037,7 +1041,10 @@ fn choice(of: &str, name: String, current: bool, press: impl Fn() + 'static) -> 
         .px(px(4.0))
         .active(|s| s.opacity(0.5))
         .role(AccessibilityRole::Button)
-        .label(format!("{of} {name}{}", if current { "，已选" } else { "" }))
+        .label({
+            let name = name.clone();
+            move || t!(if current { "how.choice.on" } else { "how.choice" }, of = t!(of), name = name)
+        })
         .on_press(press)
         .child(text(name).flex_1().text_size(px(15.5)).font_weight(if current { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }))
         .child(current.then(|| icon(CHECK, 17.0, BLUE)))
@@ -1064,10 +1071,10 @@ pub fn panel(ways: &Ways) -> impl IntoElement + use<> {
         }
         let of_list = ways.menu.with(Option::is_some) || ways.picking.get() || ways.granting.get() && !ways.all.get();
         let title = ways.menu.with(|m| match m.as_ref().map(|m| &*m.title) {
-            Some(t) if t.contains("Reasoning") => "再选思考等级",
-            Some(t) if t.ends_with("Permissions") => "选择权限",
-            None if ways.granting.get() => "选择权限",
-            _ => "选择模型",
+            Some(t) if t.contains("Reasoning") => "how.level.choose",
+            Some(t) if t.ends_with("Permissions") => "how.permissions.choose",
+            None if ways.granting.get() => "how.permissions.choose",
+            _ => "how.model.choose",
         });
         // A phone on its side has little room.
         let high = {
@@ -1120,14 +1127,14 @@ fn only(ways: &Ways) -> impl IntoElement + use<> {
         .items_center()
         .gap(px(6.0))
         .child(
-            text(move || if doing.get().is_some() { "正在切换…".to_owned() } else { how.with(|h| h.model.as_deref().map(model)).unwrap_or_default() })
+            text(move || if doing.get().is_some() { t!("how.changing") } else { how.with(|h| h.model.as_deref().map(model)).unwrap_or_default() })
                 .text_size(px(14.5))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(INK2),
         )
         .child(can.then(|| icon(NEXT, 13.0, INK3)));
-    line(mark(&ways.open, 20.0), "模型".into(), end)
-        .when(can, |v| v.active(|s| s.opacity(0.5)).role(AccessibilityRole::Button).label("换模型").on_press(move || to.models()))
+    line(mark(&ways.open, 20.0), t!("how.model"), end)
+        .when(can, |v| v.active(|s| s.opacity(0.5)).role(AccessibilityRole::Button).label(|| t!("common.change_model")).on_press(move || to.models()))
 }
 
 /// What it may do without asking, and how long the conversation is.
@@ -1145,18 +1152,18 @@ fn rest(ways: &Ways) -> impl IntoElement + use<> {
                 .flex_row()
                 .items_center()
                 .gap(px(6.0))
-                .child(text(move || if doing.get() == Some("leave") { "正在切换…" } else if can { "" } else { means }).text_size(px(13.0)).text_color(INK2))
+                .child(text(move || if doing.get() == Some("leave") { t!("how.changing") } else if can { String::new() } else { t!(means) }).text_size(px(13.0)).text_color(INK2))
                 .child(can.then(|| icon(NEXT, 13.0, INK3)));
             rows.push(
-                line(icon(sign, 20.0, ink), format!("权限：{name}"), end)
-                    .when(can, |v| v.active(|s| s.opacity(0.5)).role(AccessibilityRole::Button).label(format!("换权限，现在是{name}")).on_press(move || to.leaves()))
+                line(icon(sign, 20.0, ink), t!("how.permissions.now", name = t!(name)), end)
+                    .when(can, |v| v.active(|s| s.opacity(0.5)).role(AccessibilityRole::Button).label(move || t!("how.permissions.change", name = t!(name))).on_press(move || to.leaves()))
                     .into_element(),
             );
         }
         if let Some(used) = how.used {
             let (sign, words) = match (share(&how), how.room) {
-                (Some(part), Some(room)) => (ring(part).into_element(), format!("上下文 {} / {}（{}%）", short(used), short(room), (part * 100.0).round())),
-                _ => (icon(SAID, 20.0, INK2).into_element(), format!("上下文已用 {}", short(used))),
+                (Some(part), Some(room)) => (ring(part).into_element(), t!("how.context.of", used = short(used), room = short(room), part = (part * 100.0).round())),
+                _ => (icon(SAID, 20.0, INK2).into_element(), t!("how.context", used = short(used))),
             };
             rows.push(shortened(&ways, sign, words).into_element());
         }
@@ -1177,16 +1184,16 @@ fn shortened(ways: &Ways, sign: AnyElement, words: String) -> impl IntoElement +
         .gap(px(5.0))
         .active(|s| s.opacity(0.5))
         .role(AccessibilityRole::Button)
-        .label("压缩对话")
+        .label(|| t!("how.compact"))
         .on_press(move || {
             ask.grow();
             sure.set(!sure.get_untracked());
         })
         .child(icon(SQUEEZE, 17.0, TINTED))
-        .child(text("压缩对话").text_size(px(14.5)).text_color(TINTED));
+        .child(text(|| t!("how.compact.short")).text_size(px(14.5)).text_color(TINTED));
     view().child(line(sign, words, press)).child(when(move || sure.get(), move || {
         let (no, yes) = (ways.clone(), ways.clone());
-        again("把前面的对话压缩成摘要？细节可能会丢。", "确认压缩", move || yes.shorten(), move || {
+        again("how.compact.sure", "how.compact.yes", move || yes.shorten(), move || {
             no.grow();
             sure.set(false);
         })
@@ -1207,19 +1214,19 @@ fn again(words: &'static str, label: &'static str, yes: impl Fn() + 'static, no:
             .bg(AdaptiveColor::new(rgba(0x1B1B1E14), rgba(0xFFFFFF14)))
             .active(|s| s.opacity(0.5))
             .role(AccessibilityRole::Button)
-            .label(label)
+            .label(move || t!(label))
             .on_press(move || {
                 if since.elapsed() > Duration::from_millis(400) {
                     act();
                 }
             })
-            .child(text(label).text_size(px(15.0)).font_weight(FontWeight::MEDIUM).text_color(ink))
+            .child(text(move || t!(label)).text_size(px(15.0)).font_weight(FontWeight::MEDIUM).text_color(ink))
     };
     view()
         .px(px(4.0))
         .pb(px(8.0))
-        .child(text(words).mb(px(10.0)).text_size(px(14.5)).line_height(px(20.0)))
-        .child(view().flex_row().gap(px(8.0)).child(half(label, RED, Rc::new(yes))).child(half("取消", INK, Rc::new(no))))
+        .child(text(move || t!(words)).mb(px(10.0)).text_size(px(14.5)).line_height(px(20.0)))
+        .child(view().flex_row().gap(px(8.0)).child(half(label, RED, Rc::new(yes))).child(half("common.cancel", INK, Rc::new(no))))
 }
 
 /// The list an agent has open on its screen.
@@ -1231,7 +1238,7 @@ fn top(ways: &Ways, title: &'static str) -> impl IntoElement + use<> {
         .h(px(44.0))
         .px(px(14.0))
         .child(
-            text(title).flex_1().px(px(4.0)).text_size(px(15.5)).font_weight(FontWeight::SEMIBOLD),
+            text(move || t!(title)).flex_1().px(px(4.0)).text_size(px(15.5)).font_weight(FontWeight::SEMIBOLD),
         )
         .child(
             view()
@@ -1240,7 +1247,7 @@ fn top(ways: &Ways, title: &'static str) -> impl IntoElement + use<> {
                 .justify_center()
                 .active(|s| s.opacity(0.5))
                 .role(AccessibilityRole::Button)
-                .label("取消")
+                .label(|| t!("common.cancel"))
                 .on_press(move || {
                     back.grow();
                     back.picking.set(false);
@@ -1248,7 +1255,7 @@ fn top(ways: &Ways, title: &'static str) -> impl IntoElement + use<> {
                     back.all.set(false);
                     back.close();
                 })
-                .child(text("取消").text_size(px(14.5)).font_weight(FontWeight::MEDIUM).text_color(TINTED)),
+                .child(text(|| t!("common.cancel")).text_size(px(14.5)).font_weight(FontWeight::MEDIUM).text_color(TINTED)),
         )
 }
 
@@ -1256,7 +1263,7 @@ fn listed(ways: &Ways, menu: Menu) -> impl IntoElement + use<> {
     let levels = menu.title.contains("Reasoning");
     let doing = ways.doing;
     let leaves = menu.title.ends_with("Permissions");
-    let title = if levels { "思考等级" } else if leaves { "权限" } else { "模型" };
+    let title = if levels { "how.level" } else if leaves { "how.permissions" } else { "how.model" };
     let all = ways.clone();
     let rows: Vec<_> = menu
         .rows
@@ -1264,9 +1271,9 @@ fn listed(ways: &Ways, menu: Menu) -> impl IntoElement + use<> {
         .map(|row| {
             let to = ways.clone();
             let name = match level_named(&row.name).and_then(effort) {
-                Some((_, word)) => word.to_owned(),
-                None if row.name.starts_with("More reasoning") => "更高…".to_owned(),
-                None if leaves => leave_named(&row.name).map_or(row.name.clone(), |l| leave(l).2.to_owned()),
+                Some((_, word)) => t!(word),
+                None if row.name.starts_with("More reasoning") => t!("how.level.higher"),
+                None if leaves => leave_named(&row.name).map_or(row.name.clone(), |l| t!(leave(l).2)),
                 None => row.name.clone(),
             };
             choice(title, name, row.current, move || to.take(&row))
@@ -1289,7 +1296,7 @@ fn listed(ways: &Ways, menu: Menu) -> impl IntoElement + use<> {
                     all.shown.set(false);
                     store::prefer_terminal(&all.open.at, true);
                 })
-                .child(text("更多型号，去终端选").text_size(px(15.0)).text_color(TINTED))
+                .child(text(|| t!("how.model.terminal")).text_size(px(15.0)).text_color(TINTED))
         }))
 }
 

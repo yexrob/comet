@@ -5,13 +5,13 @@
 //! <https://github.com/LewisOrton/tailremote>).
 
 use comet_link::wire::{Button, DeskDoes};
-use objc2_core_foundation::{CFRetained, CGPoint, CGRect};
+use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
     CGDisplayBounds, CGEvent, CGEventField, CGEventFlags, CGEventTapLocation, CGEventType, CGMainDisplayID, CGMouseButton,
     CGPreflightPostEventAccess, CGRequestPostEventAccess, CGScrollEventUnit,
 };
 
-use super::Hands;
+use super::{Hands, Spot, fit};
 
 pub fn may_touch() -> bool {
     CGPreflightPostEventAccess()
@@ -25,7 +25,15 @@ pub fn ask_to_touch() -> bool {
 type Post = Box<dyn FnMut(&CGEvent) + Send>;
 
 pub struct Mac {
+    /// The display, or the one that the window is on: nothing goes beyond.
     bounds: CGRect,
+    /// From where the phone counts: the corner of the display, or of the
+    /// window.
+    from: CGPoint,
+    window: bool,
+    /// What is looked at now, once nothing is held any more: a window that is
+    /// dragged by its title would run away from the finger otherwise.
+    next: Option<Spot>,
     at: Option<CGPoint>,
     buttons: Vec<Button>,
     keys: Vec<u16>,
@@ -52,8 +60,12 @@ const MODIFIERS: [(u16, u64); 6] = [
 
 impl Mac {
     fn with(post: Post) -> Self {
+        let bounds = CGDisplayBounds(CGMainDisplayID());
         Self {
-            bounds: CGDisplayBounds(CGMainDisplayID()),
+            bounds,
+            from: bounds.origin,
+            window: false,
+            next: None,
             at: None,
             buttons: Vec::new(),
             keys: Vec::new(),
@@ -66,12 +78,28 @@ impl Mac {
         CGEventFlags(MODIFIERS.iter().filter(|(key, _)| self.keys.contains(key)).fold(0, |all, (_, flag)| all | flag))
     }
 
-    /// From the display's points to the desktop's.
+    /// From the points of what is looked at to the desktop's.
     fn place(&self, x: f64, y: f64) -> CGPoint {
         let CGRect { origin, size } = self.bounds;
         CGPoint {
-            x: origin.x + x.clamp(0.0, (size.width - 1.0).max(0.0)),
-            y: origin.y + y.clamp(0.0, (size.height - 1.0).max(0.0)),
+            x: (self.from.x + x).clamp(origin.x, origin.x + (size.width - 1.0).max(0.0)),
+            y: (self.from.y + y).clamp(origin.y, origin.y + (size.height - 1.0).max(0.0)),
+        }
+    }
+
+    fn now_at(&mut self, spot: Spot) {
+        match spot {
+            Spot::Display(display) => {
+                self.bounds = CGDisplayBounds(display);
+                self.from = self.bounds.origin;
+                self.window = false;
+            }
+            Spot::Window(place) => {
+                let display = fit::display(&place).1;
+                self.bounds = CGRect::new(CGPoint::new(display.x, display.y), CGSize::new(display.wide, display.high));
+                self.from = CGPoint::new(place.x, place.y);
+                self.window = true;
+            }
         }
     }
 
@@ -93,6 +121,16 @@ impl Mac {
         (self.post)(event);
     }
 
+    /// Some things take a press only where the pointer already is, and a drag
+    /// ends where it was last. What said that it moved there may be lost.
+    fn goes(&mut self, x: f64, y: f64) -> CGPoint {
+        let at = self.place(x, y);
+        if self.at != Some(at) {
+            self.point(x, y);
+        }
+        at
+    }
+
     fn press(&mut self, at: CGPoint, button: Button, down: bool, clicks: u32) {
         let kind = match (button, down) {
             (Button::Left, true) => CGEventType::LeftMouseDown,
@@ -108,6 +146,11 @@ impl Mac {
         }
         self.at = Some(at);
         self.mouse(kind, at, button, &[(CGEventField::MouseEventClickState, i64::from(clicks.clamp(1, 3)))]);
+        if self.buttons.is_empty()
+            && let Some(next) = self.next.take()
+        {
+            self.now_at(next);
+        }
     }
 
     fn key(&mut self, code: u16, down: bool, text: Option<char>, more: u64) {
@@ -158,9 +201,12 @@ fn write(event: &CGEvent, c: char) {
 }
 
 impl Hands for Mac {
-    fn show(&mut self, display: u32) {
-        self.bounds = CGDisplayBounds(display);
-        self.at = None;
+    fn show(&mut self, spot: Spot) {
+        if self.window && !self.buttons.is_empty() {
+            self.next = Some(spot);
+        } else {
+            self.now_at(spot);
+        }
     }
 
     fn point(&mut self, x: f64, y: f64) {
@@ -170,13 +216,16 @@ impl Hands for Mac {
         let CGRect { origin, size } = self.bounds;
         let (mut dx, mut dy) = ((to.x - before.x).round() as i64, (to.y - before.y).round() as i64);
         // A hidden Dock and hot corners want to be pushed against.
-        if x <= 0.0 {
-            dx = dx.min(-4);
-        } else if to.x >= origin.x + size.width - 1.0 {
-            dx = dx.max(4);
-        }
-        if to.y >= origin.y + size.height - 1.0 {
-            dy = dy.max(4);
+        // Not from a window: nobody sees there what would come out.
+        if !self.window {
+            if x <= 0.0 {
+                dx = dx.min(-4);
+            } else if to.x >= origin.x + size.width - 1.0 {
+                dx = dx.max(4);
+            }
+            if to.y >= origin.y + size.height - 1.0 {
+                dy = dy.max(4);
+            }
         }
         let (kind, button) = match self.buttons.first() {
             None => (CGEventType::MouseMoved, Button::Left),
@@ -190,8 +239,13 @@ impl Hands for Mac {
     fn does(&mut self, what: &DeskDoes) {
         match what {
             DeskDoes::Press { x, y, button, down, clicks } => {
-                let at = self.place(*x, *y);
+                let at = self.goes(*x, *y);
                 self.press(at, *button, *down, *clicks);
+            }
+            DeskDoes::Tap { x, y, button, clicks, .. } => {
+                let at = self.goes(*x, *y);
+                self.press(at, *button, true, *clicks);
+                self.press(at, *button, false, *clicks);
             }
             DeskDoes::Scroll { x, y, dx, dy } => {
                 let whole = |rest: &mut f64, more: f64| {
@@ -226,7 +280,27 @@ impl Hands for Mac {
                 }
             },
             DeskDoes::Text(text) => self.text(text),
-            DeskDoes::Clipboard(_) | DeskDoes::Show { .. } => {}
+            DeskDoes::Type { gone, text, .. } => {
+                for _ in 0..*gone {
+                    self.key(0x33, true, None, 0);
+                    self.key(0x33, false, None, 0);
+                }
+                self.text(text);
+            }
+            // The keys the Apple menu names for it.
+            DeskDoes::Lock => {
+                let keys = [0xffeb, 0xffe3, u32::from('q')];
+                for keysym in keys {
+                    self.does(&DeskDoes::Key { keysym, down: true });
+                }
+                for keysym in keys.into_iter().rev() {
+                    self.does(&DeskDoes::Key { keysym, down: false });
+                }
+            }
+            // Done by whoever hears them.
+            DeskDoes::Clipboard(_) | DeskDoes::Show { .. } | DeskDoes::Scrolled { .. } | DeskDoes::Mend => {}
+            DeskDoes::Look { .. } | DeskDoes::Open { .. } | DeskDoes::Thumb { .. } | DeskDoes::Icon { .. } => {}
+            DeskDoes::Menus { .. } | DeskDoes::Pick { .. } | DeskDoes::Close { .. } | DeskDoes::Bring { .. } => {}
         }
     }
 
@@ -320,8 +394,29 @@ mod tests {
             let at = CGEvent::location(Some(event));
             to.lock().unwrap().push((CGEvent::r#type(Some(event)).0, key, CGEvent::flags(Some(event)).0 & 0xff_0000, (at.x, at.y)));
         }));
-        mac.bounds = CGRect::new(CGPoint { x: 100.0, y: 50.0 }, objc2_core_foundation::CGSize { width: 1000.0, height: 600.0 });
+        mac.bounds = CGRect::new(CGPoint { x: 100.0, y: 50.0 }, CGSize { width: 1000.0, height: 600.0 });
+        mac.from = mac.bounds.origin;
         (mac, did)
+    }
+
+    #[test]
+    fn a_window_that_is_dragged_does_not_run_away() {
+        let (mut mac, did) = hands();
+        (mac.window, mac.from) = (true, CGPoint { x: 300.0, y: 100.0 });
+        let press = |down| DeskDoes::Press { x: 10.0, y: 5.0, button: Button::Left, down, clicks: 1 };
+        mac.does(&press(true));
+        mac.point(30.0, 5.0);
+        // It has followed. The finger still counts from where it was.
+        let place = comet_link::wire::Area { x: 320.0, y: 100.0, wide: 400.0, high: 300.0 };
+        mac.show(Spot::Window(place));
+        mac.point(31.0, 5.0);
+        assert_eq!(did.lock().unwrap().last().unwrap().3, (331.0, 105.0));
+        mac.does(&press(false));
+        assert_eq!((mac.from.x, mac.from.y), (320.0, 100.0));
+        // What sticks out of a window has places beyond its corner.
+        (mac.bounds, mac.from) = (CGRect::new(CGPoint::ZERO, CGSize { width: 1000.0, height: 600.0 }), CGPoint { x: 320.0, y: 100.0 });
+        mac.point(-50.0, -120.0);
+        assert_eq!(did.lock().unwrap().last().unwrap().3, (270.0, 0.0));
     }
 
     #[test]
@@ -343,7 +438,31 @@ mod tests {
         mac.point(5000.0, 30.0);
         drop(mac);
         let did: Vec<_> = did.lock().unwrap().iter().map(|d| (d.0, d.3)).collect();
-        assert_eq!(did, [(1, (110.0, 70.0)), (6, (1099.0, 80.0)), (2, (1099.0, 80.0))]);
+        assert_eq!(did, [(5, (110.0, 70.0)), (1, (110.0, 70.0)), (6, (1099.0, 80.0)), (2, (1099.0, 80.0))]);
+    }
+
+    #[test]
+    fn a_drag_is_whole_when_its_moves_are_lost() {
+        let (mut mac, did) = hands();
+        for (x, down) in [(10.0, true), (60.0, false)] {
+            mac.does(&DeskDoes::Press { x, y: 20.0, button: Button::Left, down, clicks: 1 });
+        }
+        let did: Vec<_> = did.lock().unwrap().iter().map(|d| (d.0, d.3)).collect();
+        let (from, to) = ((110.0, 70.0), (160.0, 70.0));
+        assert_eq!(did, [(5, from), (1, from), (6, to), (2, to)]);
+    }
+
+    #[test]
+    fn a_tap_goes_there_first() {
+        let (mut mac, did) = hands();
+        let tap = DeskDoes::Tap { tap: 1, x: 10.0, y: 20.0, button: Button::Right, clicks: 1, seen: None };
+        mac.does(&tap);
+        mac.does(&tap);
+        let did: Vec<_> = did.lock().unwrap().iter().map(|d| (d.0, d.3)).collect();
+        let at = (110.0, 70.0);
+        // The second time it is there already. Nothing stays held.
+        assert_eq!(did, [(5, at), (3, at), (4, at), (3, at), (4, at)]);
+        assert!(mac.buttons.is_empty());
     }
 
     #[test]
@@ -356,5 +475,9 @@ mod tests {
         mac.does(&DeskDoes::Text("A彗\n".into()));
         let keys: Vec<_> = did.lock().unwrap()[1..].iter().map(|d| (d.0, d.1, d.2)).collect();
         assert_eq!(keys, [(10, 0, SHIFT), (11, 0, SHIFT), (10, 0, 0), (11, 0, 0), (10, 0x24, 0), (11, 0x24, 0)]);
+        did.lock().unwrap().clear();
+        mac.does(&DeskDoes::Type { run: 1, n: 1, field: 1, stale: false, gone: 1, text: "b".into() });
+        let keys: Vec<_> = did.lock().unwrap().iter().map(|d| (d.0, d.1)).collect();
+        assert_eq!(keys, [(10, 0x33), (11, 0x33), (10, 0x0b), (11, 0x0b)]);
     }
 }

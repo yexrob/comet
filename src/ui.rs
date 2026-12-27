@@ -2,11 +2,14 @@
 
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
+use nsh_base::{MenuButtonElement, menu_button};
 use nsh_core::{
     GlassEffect, Haptic,
     element::{AdaptiveColor, LayoutTransition, Spring},
     prelude::*,
 };
+
+use crate::words::t;
 
 pub const GROUND: AdaptiveColor = AdaptiveColor::rgb(0xE8EAEE, 0x000000);
 /// Behind a conversation.
@@ -103,11 +106,15 @@ icons! {
     SQUEEZE "icons/squeeze.svg"
     STAR "icons/star.svg"
     SAID "icons/said.svg"
+    COPY "icons/copy.svg"
+    QUOTE "icons/quote.svg"
+    SELECT "icons/select.svg"
     COMET_TURN "brand/comet-turn.svg"
     COMET_FACE "brand/comet-face.svg"
 }
 
 /// The one main action of a page. `ready` says whether it can be done yet.
+/// `label` is the key of its words, as in all that follows.
 pub fn main_button(label: &'static str, ready: impl Fn() -> bool + Copy + 'static, press: impl Fn() + 'static) -> View {
     let off = AdaptiveColor::rgb(0xE2E3E7, 0x39393D);
     view()
@@ -119,10 +126,10 @@ pub fn main_button(label: &'static str, ready: impl Fn() -> bool + Copy + 'stati
         .bg(move || if ready() { BLUE } else { off })
         .active(|s| s.opacity(0.8))
         .role(AccessibilityRole::Button)
-        .label(label)
+        .label(move || t!(label))
         .on_press(press)
         .child(
-            text(label)
+            text(move || t!(label))
                 .text_color(move || if ready() { AdaptiveColor::rgb(0xFFFFFF, 0xFFFFFF) } else { INK2 })
                 .text_size(px(17.0))
                 .font_weight(FontWeight::SEMIBOLD),
@@ -143,7 +150,7 @@ pub fn round(src: ImageAsset, label: &'static str, press: impl Fn() + 'static) -
         .backdrop_blur(px(20.0))
         .glass_effect(GlassEffect::Regular.interactive())
         .role(AccessibilityRole::Button)
-        .label(label)
+        .label(move || t!(label))
         .on_press(press)
         .child(icon(src, 20.0, INK))
 }
@@ -305,7 +312,7 @@ pub fn busy() -> impl IntoElement {
         .gap(px(3.0))
         .ml(px(10.0))
         .accessible(true)
-        .label("运行中")
+        .label(|| t!("common.running"))
         .child(
             (0..3)
                 .map(|at| {
@@ -382,7 +389,8 @@ pub const OVER: f32 = if cfg!(target_os = "ios") { 13.5 } else { 11.0 };
 pub const UNDER: f32 = 22.0 - OVER;
 
 /// The comet and what it is on its way to, in the middle. It comes a moment
-/// later: most things are there before.
+/// later: most things are there before. `more` gives the key of what is said
+/// when it takes long.
 pub fn on_the_way(line: impl Fn() -> String + 'static, more: impl Fn() -> &'static str + 'static, on: AdaptiveColor) -> View {
     let light = animated_value(0.0);
     let long = signal(false);
@@ -401,7 +409,7 @@ pub fn on_the_way(line: impl Fn() -> String + 'static, more: impl Fn() -> &'stat
         .child(text(line).text_center().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD))
         .child(
             // Its room is there from the start: nothing jumps.
-            text(move || if long.get() { more() } else { " " })
+            text(move || if long.get() { t!(more()) } else { " ".into() })
                 .mt(px(-10.0))
                 .text_center()
                 .text_size(px(15.0))
@@ -410,6 +418,7 @@ pub fn on_the_way(line: impl Fn() -> String + 'static, more: impl Fn() -> &'stat
         )
 }
 
+/// `line` is the key of its words.
 pub fn tag(line: &'static str) -> impl IntoElement {
     view()
         .ml(px(8.0))
@@ -418,11 +427,18 @@ pub fn tag(line: &'static str) -> impl IntoElement {
         .rounded(px(12.0))
         .bg(AdaptiveColor::new(rgba(0x0A5CFF21), rgba(0x2B7CFF3D)))
         .child(
-            text(line)
+            text(move || t!(line))
                 .text_size(px(11.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(AdaptiveColor::rgb(0x0A5CFF, 0x7DB0FF)),
         )
+}
+
+/// What opens a menu of the system. The menu grows out of its own outline,
+/// not out of that of the glass it lies on: without corners it would be a
+/// square on its way, however round it looks at rest.
+pub fn menu(round: f32) -> MenuButtonElement {
+    menu_button().rounded(px(round))
 }
 
 /// A small round button in a header: no glass, the finger's area is 44.
@@ -524,8 +540,8 @@ pub fn on_mac() -> bool {
 }
 
 /// What this device is called where it speaks of itself.
-pub fn device() -> &'static str {
-    if on_mac() { "这台 Mac" } else { "手机" }
+pub fn device() -> String {
+    t!(if on_mac() { "common.device.mac" } else { "common.device.phone" })
 }
 
 /// How far a wheel moves what lies under it, right and down, as a finger

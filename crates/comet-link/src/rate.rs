@@ -52,8 +52,25 @@ impl Default for Rate {
 }
 
 impl Rate {
+    /// Begins with what the way carried the last time, in bits: a little
+    /// less, as it may be another by now. Too much makes a queue of seconds,
+    /// where too little is soon made up for: that is why there is an end to it.
+    pub fn from(last: Option<u32>) -> Self {
+        let now = last.map_or(FIRST, |bits| (f64::from(bits) * 0.9).clamp(LEAST, FIRST * 2.0));
+        Self { now, ..Self::default() }
+    }
+
     pub fn bits(&self) -> u32 {
         self.now as u32
+    }
+
+    /// Of which this is for the picture: parity and heads take their part.
+    pub fn picture(&self) -> u32 {
+        let part = match self.share() {
+            None => 0.92,
+            Some(share) => 0.92 * share as f64 / (share + 1) as f64,
+        };
+        (self.now * part) as u32
     }
 
     /// `now` in µs.
@@ -112,6 +129,11 @@ impl Rate {
 /// The bits per second QUIC may send, shared with its controller. Zero while
 /// no screen is shown: then it does what it always does.
 pub(crate) type Allowed = Arc<AtomicU64>;
+/// On the phone, while a screen is shown: what a finger does is little, and
+/// goes out though the way lost all that went before.
+pub(crate) const FINGER: u64 = 1;
+/// The least it lets out before it waits for answers, in bytes.
+const SOME: u64 = 48_000;
 
 /// Lets out what [`Rate`] found, however many datagrams get lost: that loss
 /// says nothing about a queue, and a halved window would stop the picture.
@@ -152,8 +174,9 @@ impl Controller for Steady {
     fn window(&self) -> u64 {
         match self.allowed.load(Ordering::Relaxed) {
             0 => self.usual.window(),
+            FINGER => self.usual.window().max(SOME),
             // A picture goes out quicker than the mean: it is waited for.
-            bits => ((bits as f64 / 8.0 * (self.rtt + 0.02) * 2.0) as u64).max(48_000),
+            bits => ((bits as f64 / 8.0 * (self.rtt + 0.02) * 2.0) as u64).max(SOME),
         }
     }
 
@@ -203,6 +226,16 @@ mod tests {
             assert!((0.7..1.15).contains(&share), "{share} of {fits}");
             assert!(worst < 60_000.0, "a queue of {worst} µs at {fits}");
         }
+    }
+
+    #[test]
+    fn it_begins_with_what_is_known() {
+        assert_eq!(Rate::from(None).bits(), 10_000_000);
+        assert_eq!(Rate::from(Some(2_000_000)).bits(), 1_800_000);
+        // Whatever it was told: no less than works, no more than a guess is
+        // worth.
+        assert_eq!(Rate::from(Some(0)).bits(), 400_000);
+        assert_eq!(Rate::from(Some(u32::MAX)).bits(), 20_000_000);
     }
 
     #[test]

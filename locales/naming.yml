@@ -1,0 +1,5 @@
+_version: 2
+
+naming.title: { en: Rename tab, zh: 重命名标签 }
+naming.name: { en: Tab name, zh: 标签名字 }
+naming.auto: { en: Use automatic name, zh: 恢复自动名字 }

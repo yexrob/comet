@@ -1,0 +1,118 @@
+_version: 2
+
+chat.unknown: { en: "There is no command %{name}", zh: "没有 %{name} 这个命令" }
+chat.cut: { en: Earlier messages are in the terminal, zh: 更早的内容在终端里 }
+chat.compacting: { en: Compacting the conversation, zh: 正在压缩对话 }
+chat.compacted: { en: Earlier conversation compacted, zh: 较早的对话已压缩 }
+chat.interrupted: { en: Interrupted, zh: 已中断 }
+chat.failed: { en: Error, zh: 有失败 }
+chat.waits: { en: Waiting for your answer. Choose in the terminal., zh: 在等你回答，切到终端选择 }
+chat.latest: { en: Go to latest, zh: 回到最新 }
+
+chat.load.connecting: { en: Connecting to the computer…, zh: 正在连接电脑… }
+chat.load.reading: { en: Loading conversation…, zh: 正在读取对话… }
+chat.load.long: { en: "Long conversation, still loading…", zh: 对话比较长，还在读取… }
+chat.load.cancel: { en: Show terminal instead, zh: 取消，看终端 }
+
+# In the empty line one types in.
+chat.hint.message: { en: "Message %{who}", zh: "发给 %{who}" }
+chat.hint.deny: { en: Deny and say what to change, zh: 拒绝，并说明怎么改 }
+chat.hint.own: { en: Or write your own answer, zh: 或者写下自己的回答 }
+chat.hint.own_to: { en: "Your own answer to “%{question}”", zh: "自己回答：%{question}" }
+
+chat.message: { en: Message, zh: 发消息 }
+chat.stop: { en: Stop, zh: 停止 }
+chat.fold: { en: Hide agent settings, zh: 收起运行方式 }
+chat.add.photo: { en: Photo, zh: 照片 }
+chat.add.slash: { en: Slash command, zh: 斜杠命令 }
+chat.add.name: { en: Mention a file, zh: 提到文件 }
+
+# Why a message does not go yet.
+chat.send.choosing: { en: Finish choosing or close the list before you send, zh: 先选完，或者收起再发 }
+chat.send.failed: { en: Couldn’t upload one item. Try again or remove it., zh: 有一个没传上去，点它重传，或去掉再发 }
+chat.send.uploading: { en: Still uploading. Send when it’s done., zh: 还在传，传完再发 }
+chat.send.no_files: { en: Answers can’t include images or files. Remove them first., zh: 回答里不能带图片和文件，先去掉再发 }
+
+# Under a message the agent has not read, and what one can do about it.
+chat.queued: { en: Not read yet, zh: 还没读到 }
+chat.queued.after: { en: Will be read after this step, zh: 这一步做完就读 }
+chat.queued.compacting: { en: Will be read once the conversation is compacted, zh: 正在压缩对话，压缩完就读 }
+chat.queued.stuck: { en: "Couldn't send it now. It will be read after this step", zh: 没能立即送达，它做完这一步就会读 }
+chat.queued.now: { en: Send now, zh: 立即送达 }
+chat.queued.interrupt: { en: Interrupt and send, zh: 打断并送达 }
+
+# What the agent does. A turn is all it does after one message.
+chat.thinking: { en: Thinking, zh: 正在思考 }
+chat.turn.time: { en: "This turn: %{time}", zh: "本轮 %{time}" }
+chat.turn.steps.one: { en: "%{n} step", zh: "共 %{n} 步" }
+chat.turn.steps.more: { en: "%{n} steps", zh: "共 %{n} 步" }
+chat.turn.latest: { en: "Latest %{n} of %{all} steps", zh: "共 %{all} 步，这是最近 %{n} 步" }
+chat.turn.show: { en: "%{line}, show this turn", zh: "%{line}，展开这一轮" }
+chat.turn.hide: { en: "%{line}, hide this turn", zh: "%{line}，收起" }
+
+chat.span.s: { en: "%{s}s", zh: "%{s} 秒" }
+chat.span.m: { en: "%{m}m %{s}s", zh: "%{m} 分 %{s} 秒" }
+chat.span.h: { en: "%{h}h %{m}m", zh: "%{h} 小时 %{m} 分" }
+
+# A step: now, as it runs; live, as it runs too, beside a sign that says so; done, once it is over.
+chat.step.read.now: { en: "Reading %{what}", zh: "正在读取 %{what}" }
+chat.step.read.live: { en: "Reading %{what}", zh: "读取 %{what}" }
+chat.step.read.done: { en: "Read %{what}", zh: "读取 %{what}" }
+chat.step.search.now: { en: "Searching for %{what}", zh: "正在搜索 %{what}" }
+chat.step.search.live: { en: "Searching for %{what}", zh: "搜索 %{what}" }
+chat.step.search.done: { en: "Searched for %{what}", zh: "搜索 %{what}" }
+chat.step.edit.now: { en: "Editing %{what}", zh: "正在修改 %{what}" }
+chat.step.edit.live: { en: "Editing %{what}", zh: "修改 %{what}" }
+chat.step.edit.done: { en: "Edited %{what}", zh: "修改 %{what}" }
+chat.step.create.now: { en: "Creating %{what}", zh: "正在新建 %{what}" }
+chat.step.create.live: { en: "Creating %{what}", zh: "新建 %{what}" }
+chat.step.create.done: { en: "Created %{what}", zh: "新建 %{what}" }
+# A command.
+chat.step.run.now: { en: "Running %{what}", zh: "正在运行 %{what}" }
+chat.step.run.live: { en: "Running %{what}", zh: "运行 %{what}" }
+chat.step.run.done: { en: "Ran %{what}", zh: "运行 %{what}" }
+# The agent’s own words about a command, such as “Install the packages”.
+chat.step.why.now: { en: "Running: %{what}", zh: "正在运行：%{what}" }
+chat.step.why.live: { en: "Running: %{what}", zh: "运行：%{what}" }
+chat.step.why.done: { en: "Ran: %{what}", zh: "运行：%{what}" }
+# An address or what is searched for on the web.
+chat.step.web.now: { en: "Looking up %{what}", zh: "正在查网页 %{what}" }
+chat.step.web.live: { en: "Looking up %{what}", zh: "查网页 %{what}" }
+chat.step.web.done: { en: "Looked up %{what}", zh: "查网页 %{what}" }
+# What a subagent is to do.
+chat.step.delegate.now: { en: "Running subagent: %{what}", zh: "正在分派：%{what}" }
+chat.step.delegate.live: { en: "Running subagent: %{what}", zh: "分派：%{what}" }
+chat.step.delegate.done: { en: "Started subagent: %{what}", zh: "分派：%{what}" }
+# The name of a tool.
+chat.step.use.now: { en: "Using %{what}", zh: "正在使用 %{what}" }
+chat.step.use.live: { en: "Using %{what}", zh: "使用 %{what}" }
+chat.step.use.done: { en: "Used %{what}", zh: "使用 %{what}" }
+chat.step.beside: { en: "%{step}, and %{n} more", zh: "%{step}，同时还有 %{n} 项" }
+
+# What several steps came to. One or two of these make a line, which begins with a capital letter.
+chat.did.edit.one: { en: "edited %{n} file", zh: "改了 %{n} 个文件" }
+chat.did.edit.more: { en: "edited %{n} files", zh: "改了 %{n} 个文件" }
+chat.did.run.one: { en: "ran %{n} command", zh: "运行了 %{n} 条命令" }
+chat.did.run.more: { en: "ran %{n} commands", zh: "运行了 %{n} 条命令" }
+chat.did.look.one: { en: "looked in %{n} place", zh: "查看了 %{n} 处" }
+chat.did.look.more: { en: "looked in %{n} places", zh: "查看了 %{n} 处" }
+chat.did.web.one: { en: "looked up %{n} thing online", zh: "上网查了 %{n} 次" }
+chat.did.web.more: { en: "looked up %{n} things online", zh: "上网查了 %{n} 次" }
+chat.did.delegate.one: { en: "started %{n} subagent", zh: "分派了 %{n} 个任务" }
+chat.did.delegate.more: { en: "started %{n} subagents", zh: "分派了 %{n} 个任务" }
+chat.did.use.one: { en: "made %{n} tool call", zh: "用了 %{n} 次工具" }
+chat.did.use.more: { en: "made %{n} tool calls", zh: "用了 %{n} 次工具" }
+chat.and: { en: ", ", zh: "，" }
+
+# Questions of the agent, with answers to choose from.
+chat.ask.many: { en: Choose all that apply, zh: 可多选 }
+chat.ask.short: { en: Sends as soon as you choose, zh: 点一下就发送 }
+chat.ask.remove: { en: "Remove your own answer: %{own}", zh: "去掉自己写的：%{own}" }
+chat.ask.left.one: { en: "%{n} question left", zh: "还差 %{n} 题" }
+chat.ask.left.more: { en: "%{n} questions left", zh: "还差 %{n} 题" }
+chat.ask.unsent: { en: Send your text first, zh: 先发送下面写的 }
+chat.ask.submit: { en: Submit, zh: 提交 }
+chat.ask.sending: { en: Submitting…, zh: 正在提交… }
+chat.ask.skip: { en: Don’t answer, zh: 不回答 }
+chat.ask.none: { en: No answer, zh: 没有回答 }
+chat.ask.failed: { en: Couldn’t submit your answer. Check the terminal., zh: 没能替你选好，切到终端看看 }

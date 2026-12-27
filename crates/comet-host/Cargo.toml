@@ -32,3 +32,4 @@ objc2-screen-capture-kit = "0.3"
 [dev-dependencies]
 comet-core = { path = "../comet-core" }
 env_logger = "0.11"
+futures-util = "0.3"

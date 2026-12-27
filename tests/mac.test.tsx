@@ -84,6 +84,16 @@ test("keys and the mouse", async () => {
   await shot("terminal");
   await app.press("label:电脑菜单");
   await app.chooseMenuItem("远程桌面");
+  await app.waitFor("打开的窗口", { timeout: 15000 });
+  await app.wait(1200);
+  await shot("choose");
+  await app.press("label:Old town");
+  await app.waitFor("label:切换窗口", { timeout: 15000 });
+  await app.wait(1500);
+  await shot("window");
+  await app.press("label:返回");
+  await app.wait(900);
+  await app.press("label:整个桌面");
   await app.waitFor("label:电脑屏幕", { timeout: 15000 });
   await app.wait(1500);
   await shot("screen");

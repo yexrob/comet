@@ -11,7 +11,7 @@ use std::{
 use comet_core::{
     AGENTS, AgentState, Pane, PaneRef, Session, Tab,
     chat::{
-        Question, Talk,
+        Body, Question, Talk,
         ask::{Ask, ask},
         menu,
         form::{self, Pick, Press, Shown},
@@ -20,7 +20,7 @@ use comet_core::{
     pane::{PaneEvent, PaneInput},
 };
 use comet_term::{Key, Mods, Out, Term, TermOptions, Theme, Touched, render::Painter};
-use nsh_base::{MenuButtonItem, menu_button, nav_page};
+use nsh_base::{MenuButtonItem, nav_page};
 use nsh_core::{
     GlassEffect, TouchEvent, TouchPhase,
     element::{AdaptiveColor, ElementRef, NavPage, Owner, PanActivation, PanEvent, SignalEquals, Spring, signal_with, untracked},
@@ -41,6 +41,7 @@ use crate::{
     typist::{Typed, typist},
     usage::{self, Shelf},
     ui::*,
+    words::t,
 };
 
 /// One pane of a tab that is on screen.
@@ -80,19 +81,58 @@ impl Open {
 
     /// Has Claude Code read at once what waits for it: a command that runs
     /// goes on in the background, a thought starts over with the words. It
-    /// says on its screen when there is something to do that for.
+    /// says on its screen when there is something to do that for. The
+    /// person is told if that did not work.
     pub fn steer(&self) {
+        if self.room.steers.with(|s| std::mem::replace(s, true)) {
+            return;
+        }
         let open = self.clone();
         store::owned(async move {
-            for _ in 0..40 {
-                timer(Duration::from_millis(120)).await;
-                let screen = open.term.screen_text();
-                if screen.trim_end().lines().rev().take(14).any(|l| l.contains("to send now")) {
-                    open.bytes(vec![0x18, 0x13]);
-                    return;
-                }
+            let done = open.steered().await;
+            open.room.steers.try_with(|s| *s = false);
+            // Its page was left.
+            if open.input.try_get().is_none() {
+                return;
+            }
+            let waits = |t: &Talk| t.items.iter().any(|i| matches!(i.body, Body::User { queued: true, .. }));
+            if !done && open.room.talk.with_untracked(|t| t.as_ref().is_some_and(waits)) {
+                store::notice(t!("chat.queued.stuck"));
             }
         });
+    }
+
+    async fn steered(&self) -> bool {
+        // The keys may get lost, or come before it listens.
+        for _ in 0..3 {
+            let mut shown = false;
+            for _ in 0..40 {
+                timer(Duration::from_millis(120)).await;
+                if self.input.try_get().is_none() {
+                    return false;
+                }
+                let screen = self.term.screen_text();
+                // It reads them by itself when it is done with that.
+                if menu::compacts(&screen) {
+                    return true;
+                }
+                shown = menu::can_send_now(&screen);
+                if shown {
+                    break;
+                }
+            }
+            if !shown {
+                return false;
+            }
+            self.bytes(vec![0x18, 0x13]);
+            for _ in 0..25 {
+                timer(Duration::from_millis(120)).await;
+                if !menu::can_send_now(&self.term.screen_text()) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// The same, with pictures. Each path is a paste of its own: agents
@@ -848,7 +888,7 @@ fn tab_view(here: Here, over: Signal<bool>, far: AnimatedValue, to: Rc<dyn Fn(He
                 () if to < 0.17 => {
                     let Some(window) = untracked(|| store::window_of(&id)) else { return };
                     store::close_window(&id);
-                    store::offer("已关闭产物", "撤销", move || {
+                    store::offer(t!("pane.artifact_closed"), "common.undo", move || {
                         store::open_window(&window.computer, &window.from, window.artifact.clone(), store::How::Half);
                     });
                 }
@@ -911,6 +951,7 @@ fn tab_view(here: Here, over: Signal<bool>, far: AnimatedValue, to: Rc<dyn Fn(He
         .child(artifact::pop(popped, popping))
         .child(artifact::files(base))
         .child(crate::beside::sheet_of(base))
+        .child(crate::message::sheet_of())
 }
 
 /// Back, what is open, and what can be done with it.
@@ -1045,15 +1086,15 @@ fn header(
                 MenuButtonItem::section(
                     "",
                     [
-                        MenuButtonItem::new("new", "新建标签").icon("plus.circle"),
-                        MenuButtonItem::new("all", "全部标签").icon("square.grid.2x2"),
+                        MenuButtonItem::new("new", t!("common.new_tab")).icon("plus.circle"),
+                        MenuButtonItem::new("all", t!("common.all_tabs")).icon("square.grid.2x2"),
                     ],
                 ),
             ]
         })
     };
     let (over, computer) = (overview.clone(), here.0.clone());
-    let titled = menu_button().items(tabs).accessibility_label("切换标签").flex_1().on_select(move |what: &SharedString| {
+    let titled = menu(12.0).items(tabs).accessibility_label(|| Some(t!("pane.switch_tab").into())).flex_1().on_select(move |what: &SharedString| {
         match &**what {
             "all" => over(),
             "new" => {
@@ -1103,27 +1144,27 @@ fn header(
             items.push(MenuButtonItem::section(
                 "",
                 [
-                    MenuButtonItem::new("files", "全部产物").icon("folder"),
-                    MenuButtonItem::new("overview", "标签总览").icon("square.grid.2x2"),
+                    MenuButtonItem::new("files", t!("common.all_artifacts")).icon("folder"),
+                    MenuButtonItem::new("overview", t!("common.overview")).icon("square.grid.2x2"),
                 ],
             ));
-            items.push(MenuButtonItem::section("", [MenuButtonItem::new("shut", "关闭产物").icon("xmark")]));
+            items.push(MenuButtonItem::section("", [MenuButtonItem::new("shut", t!("common.close_artifact")).icon("xmark")]));
             return items;
         }
         let last = terminals.get() < 2;
-        let name = if last { "关闭标签" } else { "关闭分屏" };
+        let name = t!(if last { "common.close_tab" } else { "common.close_split" });
         let mut items = vec![
-            MenuButtonItem::new("files", "全部产物").icon("folder"),
-            MenuButtonItem::new("overview", "标签总览").icon("square.grid.2x2"),
-            MenuButtonItem::new("split", "新建分屏").icon("rectangle.split.2x1"),
+            MenuButtonItem::new("files", t!("common.all_artifacts")).icon("folder"),
+            MenuButtonItem::new("overview", t!("common.overview")).icon("square.grid.2x2"),
+            MenuButtonItem::new("split", t!("common.new_split")).icon("rectangle.split.2x1"),
         ];
         if !mine {
-            items.push(MenuButtonItem::new("desk", "远程桌面").icon("desktopcomputer"));
+            items.push(MenuButtonItem::new("desk", t!("common.remote_desktop")).icon("desktopcomputer"));
         }
         items.push(MenuButtonItem::section(
             "",
             [
-                MenuButtonItem::new("again", "重新连接").icon("arrow.clockwise"),
+                MenuButtonItem::new("again", t!("common.reconnect")).icon("arrow.clockwise"),
                 MenuButtonItem::new("close", name).icon("trash").destructive(true),
             ],
         ));
@@ -1147,7 +1188,7 @@ fn header(
                 .h(px(48.0))
                 .gap(px(12.0))
                 .px(px(16.0))
-                .child(when(|| !sided(), || round(BACK, "返回", store::pop).size(px(45.0))))
+                .child(when(|| !sided(), || round(BACK, "common.back", store::pop).size(px(45.0))))
                 .child(titled.child(title).bind_opacity(&away))
                 .child(
                     view()
@@ -1168,11 +1209,11 @@ fn header(
                                 .items_center()
                                 .justify_center()
                                 .role(AccessibilityRole::Button)
-                                .label(move || match () {
-                                    () if sight.with(Option::is_some) => "批注",
-                                    () if chatting.get() => "看终端",
-                                    () => "看聊天",
-                                })
+                                .label(move || t!(match () {
+                                    () if sight.with(Option::is_some) => "common.annotate",
+                                    () if chatting.get() => "pane.show.terminal",
+                                    () => "pane.show.chat",
+                                }))
                                 .rounded(px(22.5))
                                 .bg(move || if picking() { BLUE } else { clear() })
                                 .on_press(move || {
@@ -1200,9 +1241,9 @@ fn header(
                                 }))
                         }))
                         .child(
-                            menu_button()
+                            menu(22.5)
                                 .items(more)
-                                .accessibility_label("更多")
+                                .accessibility_label(|| Some(t!("common.more").into()))
                                 .on_select(move |what: &SharedString| match &**what {
                                     own if sight.get_untracked().is_some_and(|s| s.chosen(own)) => {}
                                     "shut" => {
@@ -1322,7 +1363,7 @@ fn pill(
         .pointer_events(move || if covered() { PointerEvents::None } else { PointerEvents::BoxNone })
         .bind_opacity(&light)
         .bind_scale(&light.interpolate(&[0.0, 1.0], &[0.7, 1.0]))
-        .child(small(GRID).role(AccessibilityRole::Button).label("窗口总览").on_press(move || aside()))
+        .child(small(GRID).role(AccessibilityRole::Button).label(|| t!("pane.windows")).on_press(move || aside()))
         .child(
             view()
                 .element_ref(&marks)
@@ -1348,9 +1389,9 @@ fn pill(
                             .role(AccessibilityRole::Button)
                             .label(move || match of.get().1 {
                                 Glyph::Page | Glyph::Link | Glyph::Picture | Glyph::Table | Glyph::Code | Glyph::File => {
-                                    format!("第 {} 个分屏，产物", at.get() + 1)
+                                    t!("pane.split.artifact", n = at.get() + 1)
                                 }
-                                _ => format!("第 {} 个分屏", at.get() + 1),
+                                _ => t!("pane.split", n = at.get() + 1),
                             })
                             .on_press(move || go(at.get_untracked(), 0.0))
                             .child(
@@ -1369,9 +1410,9 @@ fn pill(
                 )),
         )
         .child(
-            menu_button()
-                .items(additions())
-                .accessibility_label("添加")
+            menu(15.0)
+                .items(additions)
+                .accessibility_label(|| Some(t!("common.add").into()))
                 .on_select(move |what: &SharedString| match &**what {
                     "files" => {
                         if let Some(open) = base.get_untracked() {
@@ -1397,8 +1438,8 @@ fn additions() -> Vec<MenuButtonItem> {
         MenuButtonItem::new(*program, *name).icon(sign)
     });
     vec![
-        MenuButtonItem::section("新建分屏", std::iter::once(MenuButtonItem::new("shell", "终端").icon("terminal")).chain(agents)),
-        MenuButtonItem::section("", [MenuButtonItem::new("files", "打开产物").icon("doc.richtext")]),
+        MenuButtonItem::section(t!("common.new_split"), std::iter::once(MenuButtonItem::new("shell", t!("common.terminal")).icon("terminal")).chain(agents)),
+        MenuButtonItem::section("", [MenuButtonItem::new("files", t!("pane.open_artifact")).icon("doc.richtext")]),
     ]
 }
 
@@ -1486,15 +1527,15 @@ fn ask_card(
                         .p(px(8.0))
                         .pl(px(16.0))
                         .child(text(what).flex_1().number_of_lines(1).font_family("Menlo").text_size(px(13.0)))
-                        .child(answer("拒绝", false, move || reply(false)).px(px(14.0)))
-                        .child(answer("允许", true, move || reply(true)).px(px(14.0)))
+                        .child(answer("common.deny", false, move || reply(false)).px(px(14.0)))
+                        .child(answer("common.allow", true, move || reply(true)).px(px(14.0)))
                 } else {
                     body.px(px(14.0)).pt(px(16.0)).pb(px(14.0)).child(asked(line, ask.what)).child(
                         view()
                             .flex_row()
                             .gap(px(8.0))
-                            .child(answer("拒绝", false, move || reply(false)).flex_1())
-                            .child(answer("允许一次", true, move || reply(true)).flex_1()),
+                            .child(answer("common.deny", false, move || reply(false)).flex_1())
+                            .child(answer("common.allow_once", true, move || reply(true)).flex_1()),
                     )
                 }
             })
@@ -1509,18 +1550,20 @@ pub fn agent_of(open: &Open) -> String {
     let here = (open.computer.clone(), open.at.clone());
     tab_at(&here)
         .and_then(|(_, tab)| tab.panes.into_iter().find(|p| p.id == open.at.pane)?.agent)
-        .map_or_else(|| "它".into(), |agent| agent.name)
+        .map_or_else(|| t!("pane.it"), |agent| agent.name)
 }
 
 pub fn title_of(ask: &Ask, who: &str) -> String {
     let question = ask.question.to_lowercase();
+    // Without a name, at the beginning of a line.
+    let who = if who == t!("pane.it") { t!("pane.it.first") } else { who.to_owned() };
     match () {
         () if ask.what.is_empty() => ask.question.clone(),
         () if question.contains("edit") || question.contains("create") || question.contains("write") => {
-            format!("{who} 要修改文件")
+            t!("pane.wants.edit", who = who)
         }
-        () if question.contains("fetch") => format!("{who} 要打开网页"),
-        () => format!("{who} 要运行一条命令"),
+        () if question.contains("fetch") => t!("pane.wants.page", who = who),
+        () => t!("pane.wants.run", who = who),
     }
 }
 
@@ -1556,7 +1599,7 @@ pub fn answer(label: &'static str, main: bool, press: impl Fn() + 'static) -> Vi
         .duration(200.0)
         .role(AccessibilityRole::Button)
         .on_press(press)
-        .child(text(label).font_weight(FontWeight::MEDIUM).text_size(px(16.0)).text_color(if main { WHITE } else { INK }))
+        .child(text(move || t!(label)).font_weight(FontWeight::MEDIUM).text_size(px(16.0)).text_color(if main { WHITE } else { INK }))
 }
 
 /// Over a terminal whose computer is away.
@@ -1600,14 +1643,16 @@ fn lost(computer: String, current: Signal<Option<Open>>) -> impl IntoElement {
             .inset_0()
             .items_center()
             .justify_center()
+            .px(px(16.0))
             .bg(AdaptiveColor::new(rgba(0xFCFCFD9E), rgba(0x0B0E149E)))
             .bind_motion(&enter)
             .child(dynamic(move || {
                 let off = given_up.get() || failed.get();
                 let (name, computer) = (name.clone(), computer.clone());
-                let line = if off { format!("已断开 {name}") } else { format!("正在重新连接 {name}…") };
-                let line = text(line).number_of_lines(1).text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD);
+                let line = t!(if off { "pane.disconnected" } else { "pane.reconnecting" }, name = name);
+                let line = text(line).number_of_lines(1).flex_shrink(1.0).text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD);
                 view()
+                    .max_w(percentage(1.0))
                     .flex_row()
                     .items_center()
                     .gap(px(12.0))
@@ -1618,7 +1663,7 @@ fn lost(computer: String, current: Signal<Option<Open>>) -> impl IntoElement {
                     .backdrop_blur(px(20.0))
                     .glass_effect(GlassEffect::Regular)
                     .child(if off { line } else { line.bind_opacity(&shine) })
-                    .child(answer(if off { "重试" } else { "取消" }, false, move || {
+                    .child(answer(if off { "common.try_again" } else { "common.cancel" }, false, move || {
                         buzz();
                         given_up.set(!off);
                         if off {
@@ -1694,7 +1739,7 @@ fn typed(
         // As far in as the picture is.
         Some((x + 8.0, y, high))
     };
-    typist(field, typing, "终端输入", Some(Rc::new(caret)), keep, move || held.any(), move |typed| {
+    typist(field, typing, "pane.typed", Some(Rc::new(caret)), keep, move || held.any(), move |typed| {
         let Some(open) = current.get_untracked() else { return };
         match typed {
             Typed::Enter => open.key(Key::Enter, held.take()),
@@ -1774,11 +1819,12 @@ fn connect(
 ) {
     let (computer, at) = (open.computer.clone(), open.at.clone());
     let (input, stalled, asks, says) = (open.input, open.stalled, open.ask, open.talk);
-    let stands = open.room.stands;
+    let (stands, compacts) = (open.room.stands, open.room.compacts);
     let (term, drawn) = (open.term.clone(), open.room.drawn);
     spawn(async move {
         // Until the view says better, a phone's.
         let mut size = (46, 40);
+        let mut shortened = Instant::now();
         loop {
             while *focus.borrow_and_update() != at.pane {
                 if focus.changed().await.is_err() {
@@ -1858,6 +1904,19 @@ fn connect(
                     if may.is_some() && stands.get_untracked() != may {
                         stands.set(may);
                     }
+                    // Its record has what waited a moment after its screen
+                    // says that it is done: until then nothing is offered.
+                    let shorter = menu::compacts(&screen);
+                    if shorter {
+                        shortened = Instant::now();
+                    }
+                    if shorter != compacts.get_untracked() {
+                        if shorter || shortened.elapsed() > Duration::from_secs(2) {
+                            compacts.set(shorter);
+                        } else {
+                            dirty = true;
+                        }
+                    }
                     let now = ask(&screen);
                     if asks.with_untracked(|a| *a != now) {
                         asks.set(now);
@@ -1935,7 +1994,7 @@ fn surface(open: Open, typing: Signal<bool>, writing: Signal<bool>, field: Eleme
                 });
             })
             .px(px(8.0))
-            .label("终端画面")
+            .label(|| t!("pane.screen"))
             .on_touch(move |e: &TouchEvent| {
                 let Some(point) = e.points.first() else { return };
                 let y = point.page.y.0;
@@ -1974,7 +2033,7 @@ fn surface(open: Open, typing: Signal<bool>, writing: Signal<bool>, field: Eleme
                         let away = matches!(artifact.place, comet_core::artifact::Place::Url(_));
                         if away && prefs::now().wary {
                             let whole = whole.clone();
-                            store::offer(link, "打开", move || artifact::show(&whole, artifact.clone()));
+                            store::offer(link, "common.open", move || artifact::show(&whole, artifact.clone()));
                         } else {
                             artifact::show(&whole, artifact);
                         }
@@ -2001,8 +2060,8 @@ fn surface(open: Open, typing: Signal<bool>, writing: Signal<bool>, field: Eleme
         let computer = computer.clone();
         (!shown.get()).then(|| {
             let line = move || match store::live(&computer) {
-                Some(live) if live.state.phase == Phase::Online => "正在打开终端".to_owned(),
-                Some(live) => format!("正在连接 {}", live.shown_name()),
+                Some(live) if live.state.phase == Phase::Online => t!("pane.opening"),
+                Some(live) => t!("common.connecting_to", name = live.shown_name()),
                 None => String::new(),
             };
             view()
@@ -2011,7 +2070,7 @@ fn surface(open: Open, typing: Signal<bool>, writing: Signal<bool>, field: Eleme
                 .items_center()
                 .justify_center()
                 .pointer_events(PointerEvents::None)
-                .child(on_the_way(line, || "比平时久。看看电脑是否睡眠，或换个网络。", PAGE))
+                .child(on_the_way(line, || "common.slow", PAGE))
         })
     });
     view().absolute().inset_0().child(screen).child(coming)

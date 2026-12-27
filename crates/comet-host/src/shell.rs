@@ -6,7 +6,7 @@
 use std::{collections::HashMap, net::SocketAddr, process::Stdio, sync::Arc, time::Duration};
 
 use russh::{
-    Channel, ChannelId, ChannelOpenFailure,
+    Channel, ChannelId, ChannelMsg, ChannelOpenFailure,
     keys::{PrivateKey, ssh_key::private::Ed25519Keypair},
     server::{self, Auth, ChannelOpenHandle, Config, Msg, Session},
 };
@@ -145,6 +145,9 @@ async fn run(channel: Channel<Msg>, command: String, from: SocketAddr) {
         .env("PATH", "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
         .env("LANG", std::env::var("LANG").unwrap_or_else(|_| "en_US.UTF-8".into()))
         .env("SSH_CONNECTION", format!("{} {} 127.0.0.1 22", from.ip().to_canonical(), from.port()));
+    if let Some(tmux) = crate::spare::at() {
+        start.env("COMET_TMUX", tmux);
+    }
     if let Some(home) = std::env::var_os("HOME") {
         start.current_dir(home);
     }
@@ -163,13 +166,29 @@ async fn run(channel: Channel<Msg>, command: String, from: SocketAddr) {
     };
     let (mut input, mut output, mut errors) =
         (child.stdin.take().expect("piped"), child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
-    // Ends with the phone's end of file, which the command then sees too.
+    let (here, mut gone) = tokio::sync::oneshot::channel::<()>();
     let feeding = tokio::spawn(async move {
-        let _ = copy(&mut read.make_reader(), &mut input).await;
+        // Dropped once the phone lets go of the command, or is gone itself.
+        let _here = here;
+        while let Some(message) = read.wait().await {
+            match message {
+                ChannelMsg::Data { data } => drop(input.write_all(&data).await),
+                // The command then sees the end, too.
+                ChannelMsg::Eof => break,
+                ChannelMsg::Close => return,
+                _ => {}
+            }
+        }
+        drop(input);
+        while !matches!(read.wait().await, None | Some(ChannelMsg::Close)) {}
     });
     let (mut out, mut err) = (write.make_writer(), write.make_writer_ext(Some(1)));
-    let _ = tokio::join!(copy(&mut output, &mut out), copy(&mut errors, &mut err));
-    // A phone that is gone: the command notices by its closed pipes.
+    tokio::select! {
+        _ = async { tokio::join!(copy(&mut output, &mut out), copy(&mut errors, &mut err)) } => {}
+        // What is written to a phone that is gone says nothing of it.
+        _ = &mut gone => {}
+    }
+    // The command notices by its closed pipes.
     drop((output, errors));
     let status = child.wait().await;
     feeding.abort();
@@ -179,7 +198,7 @@ async fn run(channel: Channel<Msg>, command: String, from: SocketAddr) {
 }
 
 /// The one of the account, which the environment may not say.
-fn login_shell() -> String {
+pub(crate) fn login_shell() -> String {
     // SAFETY: the entry is read at once; a race with another reader could
     // only give the same account's.
     let known = unsafe {

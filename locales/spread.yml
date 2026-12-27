@@ -1,0 +1,4 @@
+_version: 2
+
+spread.window: { en: "Window: %{name}", zh: "窗口：%{name}" }
+spread.close: { en: Close window overview, zh: 关闭窗口总览 }

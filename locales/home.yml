@@ -1,0 +1,64 @@
+_version: 2
+
+# The list by what the agents need.
+home.activity: { en: Activity, zh: 动态 }
+home.needs_you: { en: Needs you, zh: 需要你 }
+home.done: { en: Done, zh: 已完成 }
+home.idle: { en: Idle, zh: 空闲 }
+home.error: { en: Error, zh: 出错 }
+
+home.empty: { en: No computers yet, zh: 还没有电脑 }
+home.empty.hint:
+  en: Pair with Comet on your Mac to see its terminals, conversations and screen here.
+  zh: 和 Mac 上的 Comet 配对，它的终端、对话和屏幕就都在这里了。
+home.none_connected.hint: { en: Go back to the computer’s page and choose Connect., zh: 回到电脑那一页，点“连接”。 }
+home.no_agents: { en: No agents running, zh: 没有 agent 在运行 }
+home.no_agents.hint:
+  en: Start Claude Code or Codex on your computer, and you’ll see here when one is waiting for you.
+  zh: 在电脑上打开 Claude Code 或 Codex，这里会显示谁在等你。
+
+# How the packets go. The time they take follows.
+home.route.lan: { en: Local, zh: 局域网 }
+home.route.direct: { en: Direct, zh: 直连 }
+home.route.relay: { en: Relay, zh: 中继 }
+
+home.here: { en: Terminals and conversations on this Mac, zh: 本机的终端和对话 }
+home.paired: { en: Paired, zh: 已配对 }
+home.reading: { en: Loading sessions…, zh: 正在读取会话 }
+home.connecting: { en: Connecting…, zh: 正在连接… }
+home.first_time: { en: "First connection: verify the fingerprint", zh: 第一次连接，需要核对指纹 }
+# One of the reasons below, those without a full stop.
+home.again: { en: "%{why}. Reconnecting…", zh: "%{why}，正在重连…" }
+home.no_source: { en: "Couldn’t find Rex, tmux or herdr. Install one first.", zh: 没有找到 Rex、tmux 或 herdr，先装一个 }
+home.no_sessions: { en: No sessions running, zh: 没有正在运行的会话 }
+
+home.why.unreachable: { en: Couldn’t reach this computer, zh: 连不上这个地址 }
+home.why.barred: { en: Comet isn’t allowed to use cellular data, zh: 没有允许 Comet 使用蜂窝数据 }
+home.why.lost: { en: Connection lost, zh: 连接断开 }
+home.why.refused: { en: Couldn’t sign in. Check the user name and password., zh: 登录被拒绝，检查用户名和密码 }
+home.why.bad_key: { en: Couldn’t read the private key, zh: 私钥无法读取 }
+home.why.changed: { en: "The computer’s fingerprint changed, so Comet didn’t connect", zh: 电脑的指纹变了，已停止连接 }
+home.why.untrusted: { en: This computer isn’t trusted, zh: 没有信任这台电脑 }
+home.why.unpaired: { en: This computer doesn’t recognize this device. Pair again., zh: 这台电脑不认识这台设备，请重新配对 }
+
+# What can be done about it.
+home.help.check: { en: Verify, zh: 核对 }
+home.help.allow: { en: Settings, zh: 去设置 }
+home.help.edit: { en: Edit, zh: 修改 }
+
+home.menu: { en: Computer menu, zh: 电脑菜单 }
+home.computer: { en: "Computer: %{name}", zh: "电脑 %{name}" }
+home.new_tab_in: { en: "New tab in %{name}", zh: "在 %{name} 新建标签" }
+home.unfold: { en: Expand, zh: 展开 }
+home.fold: { en: Collapse, zh: 折叠 }
+home.rename: { en: Rename, zh: 重命名 }
+home.rename_it: { en: "Rename %{name}", zh: "重命名 %{name}" }
+home.close_it: { en: "Close %{name}", zh: "关闭 %{name}" }
+
+home.search: { en: Search sessions, zh: 搜索会话 }
+home.search.close: { en: Close search, zh: 关闭搜索 }
+home.filter: { en: Filter and add, zh: 筛选和添加 }
+home.commands: { en: Command palette, zh: 命令面板 }
+# Only what runs in one of the programs, or all.
+home.only: { en: Show, zh: 只看 }
+home.only.all: { en: All, zh: 全部 }
